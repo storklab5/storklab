@@ -85,6 +85,8 @@ h2.ttl{font-size:26px;font-weight:700;letter-spacing:-.3px;margin:8px 2px 14px}
 .stars svg{width:13px;height:13px;fill:currentColor;stroke:none}
 .stars .e{color:#3a3a42}
 body.admin [data-edit]{outline:1.5px dashed var(--acc-45);outline-offset:4px;border-radius:12px;cursor:pointer}
+body.admin .logo[data-edit]{border-radius:50%}
+a.btn{text-decoration:none}
 .sticky{position:sticky;top:calc(6px + var(--st));z-index:20;display:flex;gap:8px;padding:8px 0;margin:0 -2px}
 body.admin .sticky{top:calc(60px + var(--st))}
 .search{flex:1;display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;border-radius:15px;background:rgba(20,20,23,.85);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--bd2);color:var(--mut);transition:border-color .2s,box-shadow .2s}
@@ -474,7 +476,8 @@ html[dir=rtl] .xbtn{right:auto;left:12px}
 <div id="abar" class="hide">
   <div class="ib" style="background:var(--acc);color:var(--acc-ink);border:0"><svg class="i"><use href="#i-pen"/></svg></div>
   <div class="t" id="abarText"></div>
-  <button class="btn sm ghost tap" data-act="settings"><svg class="i"><use href="#i-gear"/></svg><span id="abarSet"></span></button>
+  <button class="ib tap" data-act="admin-orders" aria-label="orders"><svg class="i"><use href="#i-box"/></svg><span class="badge-n hide" id="abarCnt"></span></button>
+  <button class="ib tap" data-act="settings" aria-label="settings"><svg class="i"><use href="#i-gear"/></svg></button>
   <button class="btn sm tap" data-act="admin-quit" id="abarQuit"></button>
 </div>
 
@@ -735,6 +738,7 @@ const Demo = (() => {
     };
   }
   const clone = (o) => JSON.parse(JSON.stringify(o));
+  const dstats = () => { const act = orders.filter((o) => !['delivered', 'cancelled'].includes(o.status)); const td = orders.filter((o) => new Date(o.createdAt).toDateString() === new Date().toDateString() && o.status !== 'cancelled'); return { orders: orders.length, open: act.length, users: 37, todayCount: td.length, todayRevenue: td.reduce((x, o) => x + o.total, 0), revenue: orders.filter((o) => o.status === 'delivered').reduce((x, o) => x + o.total, 0) }; };
   async function handle(path, body, opts) {
     await sleep(RM ? 50 : 260);
     const [p, qs] = path.split('?');
@@ -770,7 +774,9 @@ const Demo = (() => {
         return { ok: true, index, reward: r, me: clone(me) };
       }
       case 'admin/login': return { ok: true, token: 'demo' };
-      case 'admin/state': return { ok: true, state: { ...clone(db), stats: { orders: orders.length, open: 1, users: 1 } } };
+      case 'admin/state': return { ok: true, state: { ...clone(db), stats: dstats() } };
+      case 'admin/orders': return { ok: true, orders: clone(orders.filter((o) => (qs || '').includes('all') || !['delivered', 'cancelled'].includes(o.status))), stats: dstats() };
+      case 'admin/order/status': { const o = orders.find((x) => x.id === body.id); if (!o) return { ok: false, error: 'not_found' }; o.status = body.status; Bus.emit('orders'); return { ok: true, order: clone(o), stats: dstats() }; }
       case 'admin/config':
         if (body.shop) Object.assign(db.shop, clone(body.shop));
         if (body.zones) db.zones = clone(body.zones).map((z) => ({ ...z, id: z.id || 'z' + uid8(), postcodes: Array.isArray(z.postcodes) ? z.postcodes : String(z.postcodes || '').split(/[\s,;]+/).filter(Boolean) }));
@@ -946,6 +952,7 @@ function topBar() {
     <div class="status"><i class="dot ${st.open ? '' : 'off'}"></i><span>${esc(statusText())}</span></div><div class="sp"></div>
     ${S.me.wheel && S.me.wheel.enabled ? `<button class="ib tap" data-act="wheel" aria-label="wheel">${ic('gift')}${S.me.wheel.canSpin ? '<i class="gift-dot"></i>' : ''}</button>` : ''}
     ${Music.available() ? `<button class="ib tap" data-act="music" aria-label="music" id="musicBtn">${Music.btnHtml()}</button>` : ''}
+    ${S.me.isAdmin && !S.admin ? `<button class="ib tap" data-act="admin-enter" aria-label="admin">${ic('gear')}</button>` : ''}
     <button class="lang-btn tap" data-act="lang">${L.flag}<span>${S.lang.toUpperCase()}</span></button>
   </div>`;
 }
@@ -1304,7 +1311,7 @@ VIEWS.profile = function () {
     </div>
     <div class="sec-t rise" ${n()}>${t('language')}</div>
     <div class="card rise" ${n()}><button class="line tap" style="width:100%" data-act="lang"><span class="ico">${ic('globe')}</span><span class="tx" style="text-align:start">${window.LANGS[S.lang].flag} ${window.LANGS[S.lang].name}</span>${ic('chev', 'chev mut')}</button></div>
-    ${me.isAdmin || S.admin || S.demo ? `<div class="card rise" ${n('margin-top:12px')}><button class="line tap" style="width:100%" data-act="admin-enter"><span class="ico">${ic('lock')}</span><span class="tx" style="text-align:start"><b style="font-weight:500">${t('admin_space')}</b><small>${t('admin_sub')}</small></span>${ic('chev', 'chev mut')}</button></div>` : ''}`;
+    ${me.isAdmin || S.admin || S.demo ? `<div class="card rise" ${n('margin-top:12px')}><button class="line tap" style="width:100%" data-act="admin-enter"><span class="ico">${ic('lock')}</span><span class="tx" style="text-align:start"><b style="font-weight:500">${t('admin_space')}</b><small>${t('admin_sub')}</small></span>${ic('chev', 'chev mut')}</button><button class="line tap" style="width:100%" data-act="admin-orders"><span class="ico">${ic('box')}</span><span class="tx" style="text-align:start"><b style="font-weight:500">${t('a_orders')}</b><small>${t('a_orders_sub')}</small></span>${ic('chev', 'chev mut')}</button></div>` : ''}`;
 };
 
 /* =====================================================================
@@ -1670,7 +1677,8 @@ async function uploadFile(kind) {
 }
 const Admin = {
   D: null, mode: null, open: new Set(['identity']), delArm: null, preview: null,
-  async enter() {
+  async enter(then) {
+    if (!S.token && S.me.isAdmin) { const r = await api('admin/login', {}); if (r.ok) { S.token = r.token; SS.set('admin', r.token); } }
     if (!S.token) {
       const tok = await new Promise((res) => {
         openSheet(`<div class="grab"></div><h3>${ic('lock')} ${t('admin_space')}</h3><form id="aLogin"><label class="field"><span>${t('a_password')}</span><input class="inp" id="aPwd" type="password" autocomplete="current-password" required></label><button class="btn tap" type="submit">${t('a_login')}</button></form>`);
@@ -1687,8 +1695,50 @@ const Admin = {
     if (!r.ok) { S.token = null; SS.set('admin', null); return this.enter(); }
     S.astate = r.state; S.admin = true; S.me.isAdmin = true;
     document.body.classList.add('admin');
-    $('#abar').classList.remove('hide'); $('#abarText').innerHTML = `<b>${esc(t('a_bar').split('·')[0].trim())}</b><span>${esc((t('a_bar').split('·')[1] || '').trim())}</span>`; $('#abarSet').textContent = t('a_settings'); $('#abarQuit').textContent = t('a_quit');
+    $('#abar').classList.remove('hide'); $('#abarText').innerHTML = `<b>${esc(t('a_bar').split('·')[0].trim())}</b><span>${esc((t('a_bar').split('·')[1] || '').trim())}</span>`; $('#abarQuit').textContent = t('a_quit'); this.badge(S.astate.stats);
     hap('success'); go('shop');
+    if (then === 'orders') this.orders();
+  },
+  badge(st) { const b = $('#abarCnt'); if (!b || !st) return; b.textContent = st.open; b.classList.toggle('hide', !st.open); },
+
+  /* ----- Commandes (gérant) ----- */
+  ofilter: 'active', otimer: 0,
+  async orders() {
+    this.mode = 'orders';
+    if (!$('#editor.on')) this.showEditor(`<div class="ed-head"><button class="ib tap" data-act="ed-close">${ic('back')}</button><h3>${t('a_orders')}</h3></div><div class="ed-body"><div class="empty">${t('loading')}</div></div>`);
+    await this.loadOrders();
+    clearInterval(this.otimer); this.otimer = setInterval(() => { if (this.mode === 'orders' && $('#editor.on')) this.loadOrders(); else clearInterval(this.otimer); }, 15000);
+  },
+  async loadOrders() {
+    const r = await api('admin/orders' + (this.ofilter === 'all' ? '?filter=all' : ''));
+    if (!r.ok) return toast(errMsg(r.error), true);
+    this.olist = r.orders; this.ostats = r.stats; this.badge(r.stats);
+    if (this.mode === 'orders') this.drawOrders();
+  },
+  drawOrders() {
+    const st = this.ostats || {}, os = this.olist || [];
+    const NEXT = { new: ['accepted', 'cancelled'], accepted: ['enroute', 'cancelled'], enroute: ['delivered', 'cancelled'] };
+    const tile = (v, l, acc) => `<div class="kpi ${acc ? 'acc' : 'card'}"><small${acc ? '' : ' class="mut"'}>${l}</small><b>${v}</b></div>`;
+    const card = (o) => `<div class="card oc">
+      <div class="h"><b>#${o.number}</b><span class="mut" style="font-size:13px">${fdate(o.createdAt)}</span><span class="st ${o.status}">${t('st_' + o.status)}</span></div>
+      <div style="margin-top:8px;font-weight:600">${esc(o.customer.name)}${o.customer.username ? ` <span class="mut" style="font-weight:400">@${esc(o.customer.username)}</span>` : ''}</div>
+      <div class="meta">${o.mode === 'postal' ? '📦 ' + t('postal_label') : '🛵 ' + esc(o.zone ? o.zone.name : '') + ' · ' + (o.slot === 'asap' || !o.slot ? t('asap') : esc(o.slot))}</div>
+      <div class="meta">📍 ${esc(o.address)}${o.postcode ? ', ' + esc(o.postcode) : ''} ${esc(o.city || '')}</div>
+      ${o.note ? `<div class="meta">📝 ${esc(o.note)}</div>` : ''}
+      <div class="items">${o.lines.map((l) => `${l.qty} × ${esc(l.name)}${l.optLabel ? ` <span class="mut">(${esc(l.optLabel)})</span>` : ''}`).join('<br>')}</div>
+      <div class="foot"><span class="mut" style="font-weight:400">${o.payment === 'card' ? t('pay_card') : t('pay_cash')}</span><span>${fmt(o.total)}</span></div>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">
+        ${o.phone ? `<a class="btn sm ghost tap" href="tel:${esc(String(o.phone).replace(/[^+0-9]/g, ''))}">📞 ${t('a_call')}</a>` : ''}
+        ${(NEXT[o.status] || []).map((s2) => `<button class="btn sm tap ${s2 === 'cancelled' ? 'danger' : ''}" data-act="ao-status" data-id="${esc(o.id)}" data-s="${s2}">${s2 === 'cancelled' ? (this.delArm === 'o:' + o.id ? t('a_cancel_confirm') : t('a_cancel')) : t('a_next_' + s2)}</button>`).join('')}
+      </div></div>`;
+    this.showEditor(`<div class="ed-head"><button class="ib tap" data-act="ed-close">${ic('back')}</button><h3>${t('a_orders')}</h3><button class="ib tap" data-act="ao-refresh">${ic('clock')}</button></div>
+      <div class="ed-body">
+        <div class="kpis">${tile(fmt(st.todayRevenue || 0), t('a_today_rev', { n: st.todayCount || 0 }), true)}${tile(st.open || 0, t('a_pending'))}</div>
+        <div class="kpis" style="margin-top:10px">${tile(fmt(st.revenue || 0), t('a_revenue'))}${tile(st.users || 0, t('a_customers'))}</div>
+        <div style="height:14px"></div>
+        ${segHtml('ao-filter', [['active', t('in_progress')], ['all', t('a_all')]], this.ofilter)}
+        ${os.length ? os.map(card).join('') : `<div class="empty"><div class="big">${ic('box')}</div>${t('a_no_orders')}</div>`}
+      </div>`);
   },
   quit() {
     S.admin = false; S.token = null; SS.set('admin', null);
@@ -1697,6 +1747,7 @@ const Admin = {
   applyMenu(m) { if (!m) return; S.menu = { ...m, ok: true }; derive(); Music.setup(S.menu.shop.music); },
   showEditor(html) { const e = $('#editor'); const st = e.classList.contains('on') ? e.scrollTop : 0; e.innerHTML = html; e.scrollTop = st; e.classList.add('on'); $('#nav').classList.add('away'); document.body.classList.add('lock'); syncBack(); },
   closeEditor() {
+    clearInterval(this.otimer);
     if (this.preview) { this.preview.pause(); this.preview = null; }
     $('#editor').classList.remove('on'); this.mode = null; setAccent(S.menu.shop.accent);
     if (!$('#panel.on')) { $('#nav').classList.remove('away'); document.body.classList.remove('lock'); }
@@ -1834,6 +1885,17 @@ const Admin = {
     const D = this.D;
     switch (a) {
       case 'ed-close': return this.closeEditor();
+      case 'ao-refresh': hap('light'); return this.loadOrders();
+      case 'ao-filter': this.ofilter = el.dataset.v; return this.loadOrders();
+      case 'ao-status': {
+        const id = el.dataset.id, st = el.dataset.s;
+        if (st === 'cancelled' && this.delArm !== 'o:' + id) { this.delArm = 'o:' + id; hap('warning'); this.drawOrders(); setTimeout(() => { if (this.delArm === 'o:' + id) { this.delArm = null; if (this.mode === 'orders') this.drawOrders(); } }, 3500); return; }
+        this.delArm = null; el.disabled = true;
+        const r = await api('admin/order/status', { id, status: st });
+        if (!r.ok) { toast(errMsg(r.error), true); return this.loadOrders(); }
+        hap('success'); toast('#' + r.order.number + ' · ' + t('st_' + st)); S.orders = null;
+        return this.loadOrders();
+      }
       case 'p-save': return this.saveProduct();
       case 's-save': return this.saveSettings();
       case 'a-toggle': setP(D, el.dataset.k, !getP(D, el.dataset.k)); el.classList.toggle('on'); if (el.dataset.k.endsWith('h24')) this.redraw(); return;
@@ -1942,6 +2004,7 @@ const ACTIONS = {
   'admin-quit': () => Admin.quit(),
   settings: (el) => Admin.settings(el.dataset.sec),
   'edit-product': (el) => Admin.editProduct(el.dataset.id),
+  'admin-orders': () => (S.admin ? Admin.orders() : Admin.enter('orders')),
 };
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
@@ -2013,6 +2076,7 @@ async function boot() {
   const pid = qs.get('p') || (/^p_/.test(sp) ? sp.slice(2) : '');
   if (pid && findP(pid)) openProduct(pid);
   if (qs.get('admin') === '1') Admin.enter();
+  else if (qs.get('admin') === 'orders') Admin.enter('orders');
   else if (S.me.wheel && S.me.wheel.enabled && S.me.wheel.canSpin && !pid) {
     const key = 'wheelShown_' + new Date().toDateString();
     if (!LS.get(key, false)) { LS.set(key, true); setTimeout(() => { if (!$('.sheet.on') && !$('#panel.on')) Wheel.open(); }, RM ? 200 : 900); }

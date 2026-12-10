@@ -151,11 +151,15 @@ const shot = (p, n) => p.screenshot({ path: path.join(SHOTS, n + '.png') });
     const { usersDb } = require('../store'); usersDb.data['999'] = { ...(usersDb.data['999'] || {}), id: '999', verified: true, favs: [], notif: {}, wheel: { last: core.today() } };
     const a = await page(browser, base, O, '?admin=1');
     await a.waitForSelector('#splash', { state: 'detached', timeout: 8000 });
-    await a.waitForSelector('#aPwd'); await a.waitForTimeout(400);
-    await a.fill('#aPwd', 'wrong'); await a.click('#aLogin button'); await a.waitForTimeout(600);
-    await a.fill('#aPwd', 'secret-pass'); await a.click('#aLogin button');
+    // Gérant reconnu par son ID Telegram : entrée directe, sans mot de passe
     await a.waitForSelector('body.admin'); await a.waitForTimeout(900);
     await shot(a, '30-admin-shop');
+    // Écran Commandes : passer la commande #1001 (livrée) n'est plus possible, on vérifie la liste + stats
+    await a.click('#abar [data-act="admin-orders"]'); await a.waitForSelector('#editor .kpis'); await a.waitForTimeout(500);
+    await a.click('#editor [data-act="ao-filter"][data-v="all"]'); await a.waitForTimeout(600);
+    await shot(a, '29-admin-orders');
+    assert.ok((await a.textContent('#editor')).includes('#1001'));
+    await a.click('#editor [data-act="ed-close"]'); await a.waitForTimeout(400);
     await a.click('.pc[data-id="veggie"] .edit-pen'); await a.waitForTimeout(700); await shot(a, '31-admin-product');
     await a.fill('#editor [data-k="p.name"]', 'Veggie Crispy XL');
     await a.click('#editor .ed-head [data-act="p-save"]'); await a.waitForTimeout(900);

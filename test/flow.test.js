@@ -71,9 +71,12 @@ step('captcha : mauvaise position puis bonne position', async () => {
 });
 
 step('gérant : mauvais mot de passe puis connexion, boutique forcée ouverte', async () => {
-  assert.equal((await post('admin/login', { password: 'nope' }, OWNER)).status, 403);
+  // Un client lambda : mot de passe exigé
+  assert.equal((await post('admin/login', { password: 'nope' }, USER)).status, 403);
   assert.equal((await get('admin/state', OWNER)).status, 403);
-  const l = await post('admin/login', { password: 'secret-pass' }, OWNER);
+  // Le gérant (OWNER_CHAT_ID) est reconnu par son ID Telegram : connexion sans mot de passe
+  assert.equal((await get('me', OWNER)).me.isAdmin, true);
+  const l = await post('admin/login', {}, OWNER);
   assert.ok(l.token); adminToken = l.token;
   // Le jeton est lié à l'ID Telegram : un autre utilisateur ne peut pas s'en servir.
   assert.equal((await get('admin/state', USER)).status, 403);
@@ -228,6 +231,53 @@ step('contact : relai au gérant puis réponse renvoyée au client', async () =>
   assert.match(fw.payload.text, /#u4242/);
   await update(msg(OWNER, { text: 'Oui, zone Périphérie 🙂', reply_to_message: { message_id: 5, date: 0, chat: { id: 999, type: 'private' }, text: fw.payload.text.replace(/<[^>]+>/g, '') } }));
   assert.match(lastTo(4242).payload.text, /Oui, zone Périphérie/);
+});
+
+step('bot /admin : tableau de bord, ouvrir/fermer, stock, commandes', async () => {
+  const cb = (from, data) => update({ callback_query: { id: String(upd), from: { ...from, is_bot: false }, chat_instance: '1', data, message: { message_id: 77, date: 0, chat: { id: from.id, type: 'private' }, text: 'x' } } });
+  // Client sans mot de passe : refusé
+  await update(msg(USER, { text: '/admin', entities: [{ type: 'bot_command', offset: 0, length: 6 }] }));
+  assert.match(lastTo(4242).payload.text, /Réservé au gérant/);
+  // Gérant : tableau de bord + bouton mini-app
+  await update(msg(OWNER, { text: '/admin', entities: [{ type: 'bot_command', offset: 0, length: 6 }] }));
+  const dash = lastTo(999);
+  assert.match(dash.payload.text, /Espace gérant — Maison Brasa/);
+  assert.match(dash.payload.text, /Aujourd'hui : <b>\d+<\/b> commande/);
+  const kb = dash.payload.reply_markup.inline_keyboard.flat();
+  assert.equal(kb[0].web_app.url, 'https://shop.example.com/?admin=1');
+  // Cycle ouverture : open → closed
+  await cb(OWNER, 'ad:hours');
+  assert.equal((await get('menu')).shop.status.open, false);
+  await cb(OWNER, 'ad:hours'); await cb(OWNER, 'ad:hours'); // closed → auto → open
+  assert.equal((await get('menu')).shop.status.open, true);
+  // Stock : mettre le cookie en vente
+  await cb(OWNER, 'ad:p:cookie');
+  assert.equal((await get('menu')).products.find((p) => p.id === 'cookie').available, true);
+  await cb(OWNER, 'ad:p:cookie');
+  // Un client ne peut pas utiliser les boutons
+  await cb(USER, 'ad:p:cookie');
+  assert.equal((await get('menu')).products.find((p) => p.id === 'cookie').available, false);
+  // Nouveau gérant via mot de passe
+  await update(msg(USER2, { text: '/admin mauvais', entities: [{ type: 'bot_command', offset: 0, length: 6 }] }));
+  assert.match(lastTo(5151).payload.text, /incorrect/);
+  await update(msg(USER2, { text: '/admin secret-pass', entities: [{ type: 'bot_command', offset: 0, length: 6 }] }));
+  assert.ok(botApi.outbox.some((m) => m.method === 'deleteMessage' && String(m.payload.chat_id) === '5151'), 'mot de passe effacé du chat');
+  assert.equal((await get('me', USER2)).me.isAdmin, true);
+  await cb(OWNER, 'ad:rm:5151');
+  assert.equal((await get('me', USER2)).me.isAdmin, false);
+});
+
+step('mini-app gérant : liste des commandes + changement de statut', async () => {
+  adminToken = (await post('admin/login', {}, OWNER)).token;
+  const r = await get('admin/orders?filter=all', OWNER);
+  assert.ok(r.orders.length >= 4); assert.ok('todayRevenue' in r.stats);
+  const active = (await get('admin/orders', OWNER)).orders;
+  assert.ok(active.every((o) => !['delivered', 'cancelled'].includes(o.status)));
+  const s = await post('admin/order/status', { id: active[0].id, status: 'accepted' }, OWNER);
+  assert.equal(s.order.status, 'accepted');
+  assert.equal((await post('admin/order/status', { id: active[0].id, status: 'new' }, OWNER)).error, 'backwards');
+  adminToken = '';
+  assert.equal((await get('admin/orders', USER)).status, 403);
 });
 
 step('annulation : le crédit utilisé est rendu', async () => {

@@ -10,9 +10,12 @@ const { sniff, ext, LIMITS } = require('./uploads');
 const { createBot } = require('./bot');
 
 const { BOT_TOKEN = '', WEBAPP_URL = '', ADMIN_PASSWORD = '', OWNER_CHAT_ID = '', PORT = 3000 } = process.env;
+// Gérants de confiance : OWNER_CHAT_ID + ADMIN_IDS (séparés par des virgules) + comptes déjà validés par mot de passe.
+const ADMIN_IDS = new Set([OWNER_CHAT_ID, ...String(process.env.ADMIN_IDS || '').split(/[\s,;]+/)].filter(Boolean).map(String));
+const isTrusted = (u) => !!u && (ADMIN_IDS.has(String(u.id)) || !!u.isAdmin);
 const DRY = process.env.BOT_DRY_RUN === '1';
 
-const botApi = createBot({ token: BOT_TOKEN, webappUrl: WEBAPP_URL, ownerChatId: OWNER_CHAT_ID, dryRun: DRY });
+const botApi = createBot({ token: BOT_TOKEN, webappUrl: WEBAPP_URL, ownerChatId: OWNER_CHAT_ID, adminIds: String(process.env.ADMIN_IDS || ''), adminPassword: ADMIN_PASSWORD, dryRun: DRY });
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -117,7 +120,7 @@ function meView(u) {
   const W = shopDb.data.shop.wheel;
   return {
     id: u.id, first_name: u.first_name, last_name: u.last_name, username: u.username, lang: u.lang,
-    favs: u.favs, notif: u.notif, verified: u.verified, isAdmin: !!u.isAdmin,
+    favs: u.favs, notif: u.notif, verified: u.verified, isAdmin: isTrusted(u),
     credit: u.credit || 0, reward: core.activeReward(u),
     firstOrder: !mine.some((o) => o.status !== 'cancelled'),
     stats: { orders: mine.length, delivered: mine.filter((o) => o.status === 'delivered').length },
@@ -237,8 +240,11 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ha, hb);
 }
 app.post('/api/admin/login', auth, (req, res) => {
-  if (limited('login:' + req.user.id, 5, 10 * 6e4)) return fail(res, 429, 'rate_limited');
-  if (!ADMIN_PASSWORD || !safeEqual(req.body?.password || '', ADMIN_PASSWORD)) return fail(res, 403, 'bad_password');
+  // Gérant reconnu par son ID Telegram (validé par l'initData) : pas besoin de mot de passe.
+  if (!isTrusted(req.user)) {
+    if (limited('login:' + req.user.id, 5, 10 * 6e4)) return fail(res, 429, 'rate_limited');
+    if (!ADMIN_PASSWORD || !safeEqual(req.body?.password || '', ADMIN_PASSWORD)) return fail(res, 403, 'bad_password');
+  }
   const token = crypto.randomBytes(24).toString('hex');
   adminSessions.set(token, { uid: req.user.id, exp: Date.now() + 12 * 36e5 });
   req.user.isAdmin = true; req.user.verified = true;
@@ -246,11 +252,20 @@ app.post('/api/admin/login', auth, (req, res) => {
   res.json({ ok: true, token });
 });
 
-const adminState = () => {
-  const o = ordersDb.data;
-  return { ...shopDb.data, stats: { orders: o.length, open: o.filter((x) => !['delivered', 'cancelled'].includes(x.status)).length, users: Object.keys(usersDb.data).length } };
-};
+const adminState = () => ({ ...shopDb.data, stats: botApi.stats() });
 app.get('/api/admin/state', auth, admin, (req, res) => res.json({ ok: true, state: adminState() }));
+
+// Commandes côté gérant (mini-app)
+app.get('/api/admin/orders', auth, admin, (req, res) => {
+  const all = req.query.filter === 'all';
+  const list = ordersDb.data.filter((o) => all || !['delivered', 'cancelled'].includes(o.status)).slice(-150).reverse();
+  res.json({ ok: true, orders: list, stats: botApi.stats() });
+});
+app.post('/api/admin/order/status', auth, admin, async (req, res) => {
+  const r = await botApi.applyStatus(String(req.body?.id || ''), String(req.body?.status || ''), req.user.id);
+  if (!r.ok) return fail(res, 400, r.error);
+  res.json({ ok: true, order: r.order, stats: botApi.stats() });
+});
 
 function sanitizeShop(cur, b) {
   const s = cur;

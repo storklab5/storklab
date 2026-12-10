@@ -6,6 +6,7 @@ const path = require('path');
 const { Bot, InlineKeyboard, InputFile } = require('grammy');
 const { shopDb, ordersDb, usersDb, UPLOAD_DIR, uid } = require('./store');
 const { sniff } = require('./uploads');
+const { openStatus, localParts } = require('./core');
 
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const eur = (c) => (c / 100).toFixed(2).replace('.', ',') + ' €';
@@ -39,7 +40,7 @@ const T = {
 };
 const tr = (lang, k, vars = {}) => String((T[lang] || T.fr)[k] ?? T.fr[k] ?? k).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? '');
 
-function createBot({ token, webappUrl, ownerChatId, dryRun = false }) {
+function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword = '', dryRun = false }) {
   const outbox = [];
   const testFiles = {}; // mode test : file_id → Buffer
   if (!token) {
@@ -69,6 +70,7 @@ function createBot({ token, webappUrl, ownerChatId, dryRun = false }) {
 
   const isStaff = (fromId, chatId) => {
     if (ownerChatId && (String(fromId) === String(ownerChatId) || String(chatId) === String(ownerChatId))) return true;
+    if (String(adminIds).split(/[\s,;]+/).filter(Boolean).includes(String(fromId))) return true;
     return !!usersDb.data[fromId]?.isAdmin;
   };
 
@@ -270,17 +272,143 @@ function createBot({ token, webappUrl, ownerChatId, dryRun = false }) {
     });
   }
 
+  /* ----- Espace gérant dans le bot : /admin ----- */
+  const ACTIVE = (o) => !['delivered', 'cancelled'].includes(o.status);
+  function stats() {
+    const day = localParts().day;
+    const o = ordersDb.data;
+    const today = o.filter((x) => x.status !== 'cancelled' && localParts(new Date(x.createdAt)).day === day);
+    const rv = shopDb.data.reviews;
+    return {
+      orders: o.length, open: o.filter(ACTIVE).length, users: Object.keys(usersDb.data).length,
+      todayCount: today.length, todayRevenue: today.reduce((s, x) => s + x.total, 0),
+      revenue: o.filter((x) => x.status === 'delivered').reduce((s, x) => s + x.total, 0),
+      rating: rv.length ? Math.round((rv.reduce((s, r) => s + r.stars, 0) / rv.length) * 10) / 10 : 0, reviews: rv.length,
+    };
+  }
+  const HOURS_LABEL = { auto: 'selon horaires', open: 'ouverte (forcé)', closed: 'fermée (forcé)' };
+  function adminText() {
+    const S = shopDb.data.shop, st = stats(), o = openStatus(S.hours), h = S.hours;
+    return [
+      `🛠 <b>Espace gérant — ${esc(S.name)}</b>`,
+      '',
+      `${o.open ? '🟢 Ouverte' : '🔴 Fermée'} · ${HOURS_LABEL[h.mode] || h.mode}${h.mode === 'auto' ? (h.h24 ? ' (24h/24)' : ` (${h.open} – ${h.close})`) : ''}`,
+      `📊 Aujourd'hui : <b>${st.todayCount}</b> commande(s) · <b>${eur(st.todayRevenue)}</b>`,
+      `📦 En cours : <b>${st.open}</b> · 👥 Clients : ${st.users}`,
+      `💶 Total livré : ${eur(st.revenue)} · ⭐ ${st.reviews ? st.rating + '/5 (' + st.reviews + ' avis)' : 'pas encore d\'avis'}`,
+      `🍔 ${shopDb.data.products.filter((p) => p.available).length}/${shopDb.data.products.length} produits en vente`,
+    ].join('\n');
+  }
+  function adminKb(chatType) {
+    const S = shopDb.data.shop, st = stats();
+    const kb = new InlineKeyboard();
+    if (webappUrl && chatType === 'private') kb.webApp('🛠 Ouvrir l\'espace gérant (mini-app)', webAppUrl('?admin=1')).row();
+    kb.text(`📦 En cours (${st.open})`, 'ad:orders').text('📜 Dernières', 'ad:last').row();
+    kb.text(`🏪 Boutique : ${S.hours.mode === 'auto' ? 'auto' : S.hours.mode === 'open' ? 'ouverte' : 'fermée'} ↻`, 'ad:hours').text('🍔 Stock', 'ad:stock').row();
+    kb.text(`🎡 Roue : ${S.wheel.enabled ? 'ON' : 'OFF'}`, 'ad:wheel').text(`🎵 Musique : ${S.music.enabled ? 'ON' : 'OFF'}`, 'ad:music').row();
+    kb.text('👥 Gérants', 'ad:admins').text('🔄 Actualiser', 'ad:home');
+    return kb;
+  }
+  function stockView() {
+    const kb = new InlineKeyboard();
+    shopDb.data.products.slice(0, 40).forEach((p, i) => { kb.text(`${p.available ? '✅' : '⛔'} ${p.name}`.slice(0, 40), `ad:p:${p.id}`); if (i % 2) kb.row(); });
+    kb.row().text('⬅️ Retour', 'ad:home');
+    return { text: '🍔 <b>Stock</b> — touche un produit pour le mettre en vente ✅ ou hors stock ⛔.', kb };
+  }
+  function adminsView() {
+    const kb = new InlineKeyboard();
+    const env = [ownerChatId, ...String(adminIds || '').split(/[\s,;]+/)].filter(Boolean).map(String);
+    const lines = env.map((id) => `• <code>${id}</code> ${esc(usersDb.data[id]?.first_name || '')} (fichier .env)`);
+    for (const u of Object.values(usersDb.data)) {
+      if (!u.isAdmin || env.includes(String(u.id))) continue;
+      lines.push(`• <code>${u.id}</code> ${esc(u.first_name)}${u.username ? ' @' + esc(u.username) : ''}`);
+      kb.text(`🗑 Retirer ${u.first_name || u.id}`.slice(0, 40), `ad:rm:${u.id}`).row();
+    }
+    kb.text('⬅️ Retour', 'ad:home');
+    return { text: `👥 <b>Gérants</b>\n${lines.join('\n') || '—'}\n\nPour ajouter quelqu'un : il envoie <code>/admin motdepasse</code> au bot (en privé), ou ajoute son ID dans <code>ADMIN_IDS</code>.`, kb };
+  }
+  const tries = new Map();
+
+  if (bot) {
+    bot.command('admin', async (ctx) => {
+      const pwd = (ctx.match || '').trim();
+      if (!isStaff(ctx.from?.id, ctx.chat.id)) {
+        if (!pwd) return ctx.reply('🔒 Réservé au gérant. Si tu es gérant : <code>/admin ton_mot_de_passe</code>', { parse_mode: 'HTML' });
+        if (ctx.chat.type !== 'private') return ctx.reply('Envoie le mot de passe en message privé au bot, pas dans un groupe.');
+        try { await ctx.deleteMessage(); } catch {} // ne laisse pas traîner le mot de passe
+        const n = (tries.get(ctx.from.id) || []).filter((t) => Date.now() - t < 6e5);
+        if (n.length >= 5) return ctx.reply('Trop d\'essais, réessaie dans 10 minutes.');
+        n.push(Date.now()); tries.set(ctx.from.id, n);
+        if (!adminPassword || pwd !== adminPassword) return ctx.reply('❌ Mot de passe incorrect.');
+        const id = String(ctx.from.id);
+        usersDb.data[id] = { ...(usersDb.data[id] || { id, favs: [], notif: { orders: true, promo: true }, credit: 0, wheel: { last: '' }, createdAt: Date.now() }), first_name: ctx.from.first_name || '', username: ctx.from.username || '', isAdmin: true, verified: true };
+        await usersDb.save();
+        await ctx.reply('✅ Tu es maintenant gérant de la boutique.');
+      }
+      return ctx.reply(adminText(), { parse_mode: 'HTML', reply_markup: adminKb(ctx.chat.type) });
+    });
+
+    bot.callbackQuery(/^ad:(\w+):?([\w-]*)$/, async (ctx) => {
+      if (!isStaff(ctx.from.id, ctx.chat?.id)) return ctx.answerCallbackQuery({ text: 'Réservé au gérant' });
+      const [, act, arg] = ctx.match;
+      const S = shopDb.data.shop;
+      const show = async (text, kb) => { try { await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb }); } catch {} };
+      const home = () => show(adminText(), adminKb(ctx.chat?.type));
+      switch (act) {
+        case 'home': await home(); return ctx.answerCallbackQuery({ text: 'À jour ✓' });
+        case 'hours': S.hours.mode = { auto: 'open', open: 'closed', closed: 'auto' }[S.hours.mode] || 'auto'; await shopDb.save(); await home(); return ctx.answerCallbackQuery({ text: 'Boutique : ' + HOURS_LABEL[S.hours.mode] });
+        case 'wheel': S.wheel.enabled = !S.wheel.enabled && S.wheel.rewards.length >= 2; await shopDb.save(); await home(); return ctx.answerCallbackQuery({ text: 'Roue ' + (S.wheel.enabled ? 'activée' : 'désactivée') });
+        case 'music':
+          if (!S.music.tracks.length) return ctx.answerCallbackQuery({ text: 'Envoie d\'abord un MP3 au bot 🎵', show_alert: true });
+          S.music.enabled = !S.music.enabled; await shopDb.save(); await home(); return ctx.answerCallbackQuery({ text: 'Musique ' + (S.music.enabled ? 'activée' : 'coupée') });
+        case 'stock': { const v = stockView(); await show(v.text, v.kb); return ctx.answerCallbackQuery(); }
+        case 'p': {
+          const p = shopDb.data.products.find((x) => x.id === arg);
+          if (p) { p.available = !p.available; await shopDb.save(); }
+          const v = stockView(); await show(v.text, v.kb);
+          return ctx.answerCallbackQuery({ text: p ? `${p.name} : ${p.available ? 'en vente ✅' : 'hors stock ⛔'}` : 'Produit introuvable' });
+        }
+        case 'admins': { const v = adminsView(); await show(v.text, v.kb); return ctx.answerCallbackQuery(); }
+        case 'rm': { if (usersDb.data[arg]) { usersDb.data[arg].isAdmin = false; await usersDb.save(); } const v = adminsView(); await show(v.text, v.kb); return ctx.answerCallbackQuery({ text: 'Gérant retiré' }); }
+        case 'orders': {
+          const open = ordersDb.data.filter(ACTIVE).slice(-10);
+          await ctx.answerCallbackQuery({ text: open.length ? `${open.length} commande(s)` : 'Aucune commande en cours 🎉' });
+          for (const o of open) {
+            const m = await send(ctx.chat.id, orderText(o), { reply_markup: orderKeyboard(o) });
+            if (m) { o.ownerMsg = { chat: m.chat.id, id: m.message_id }; }
+          }
+          return ordersDb.save();
+        }
+        case 'last': {
+          const last = ordersDb.data.slice(-10).reverse();
+          const icon = { new: '🔵', accepted: '🟠', enroute: '🟣', delivered: '🟢', cancelled: '⚪️' };
+          await show(`📜 <b>Dernières commandes</b>\n\n${last.map((o) => `${icon[o.status]} #${o.number} · ${esc(o.customer.name)} · ${eur(o.total)} · ${tr('fr', o.status)}`).join('\n') || '—'}`, new InlineKeyboard().text('⬅️ Retour', 'ad:home'));
+          return ctx.answerCallbackQuery();
+        }
+      }
+      return ctx.answerCallbackQuery();
+    });
+  }
+
   async function start() {
     if (!bot || dryRun) return;
     try {
       await bot.api.setMyCommands([{ command: 'start', description: 'Ouvrir la boutique' }]);
+      // Menu de commandes enrichi pour le(s) gérant(s)
+      const staffCmds = [
+        { command: 'start', description: 'Ouvrir la boutique' }, { command: 'admin', description: 'Espace gérant' },
+        { command: 'orders', description: 'Commandes en cours' }, { command: 'music', description: 'Musique d\'ambiance' },
+        { command: 'promo', description: 'Envoyer une promo aux clients' }, { command: 'id', description: 'Afficher mon ID' },
+      ];
+      const ids = new Set([ownerChatId, ...String(adminIds).split(/[\s,;]+/), ...Object.values(usersDb.data).filter((u) => u.isAdmin).map((u) => u.id)].filter(Boolean));
+      for (const id of ids) { try { await bot.api.setMyCommands(staffCmds, { scope: { type: 'chat', chat_id: Number(id) } }); } catch {} }
       if (webappUrl) await bot.api.setChatMenuButton({ menu_button: { type: 'web_app', text: (shopDb.data.shop.name || 'Shop').slice(0, 16), web_app: { url: webAppUrl() } } });
     } catch (e) { console.warn('[bot] setup', e.description || e.message); }
     bot.start({ drop_pending_updates: false, onStart: (i) => console.log(`[bot] @${i.username} en ligne`) });
   }
 
   const username = () => { try { return bot ? bot.botInfo.username : ''; } catch { return process.env.BOT_USERNAME || ''; } };
-  return { bot, outbox, testFiles, username, start, notifyNewOrder, applyStatus, forwardContact, notifyReview, addTrackFromTelegram, sendWelcomeAudio, orderText };
+  return { bot, outbox, testFiles, username, stats, start, notifyNewOrder, applyStatus, forwardContact, notifyReview, addTrackFromTelegram, sendWelcomeAudio, orderText };
 }
 
 module.exports = { createBot };

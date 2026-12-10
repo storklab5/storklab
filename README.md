@@ -25,6 +25,7 @@ cp .env.example .env
 | `WEBAPP_URL` | URL HTTPS publique du serveur |
 | `ADMIN_PASSWORD` | mot de passe de l'espace gérant |
 | `OWNER_CHAT_ID` | ID qui reçoit les commandes. Lance le serveur, envoie `/id` au bot, recopie le nombre, redémarre |
+| `ADMIN_IDS` | (optionnel) autres gérants, IDs séparés par des virgules |
 | `PORT` | port HTTP (3000 par défaut) |
 
 ## 4. Lancer / déployer
@@ -40,12 +41,19 @@ Le serveur doit être joignable en HTTPS :
 ## 5. Utiliser
 
 - **Client** : `/start` → bouton « Ouvrir la boutique ». Lien direct vers un produit : `https://t.me/<bot>?start=p_<idProduit>`.
-- **Gérant** : ouvre la mini-app avec `?admin=1` à la fin de l'URL, ou via **Profil → Espace gérant** (visible une fois connecté) → mot de passe. Tout se modifie directement dans la boutique (produits, réglages, roue, musique…).
+- **Gérant dans le bot : `/admin`** → tableau de bord (commandes et CA du jour, en cours, note) + boutons :
+  ouvrir l'espace gérant de la mini-app, commandes en cours (avec boutons de statut), dernières commandes,
+  ouvrir / fermer la boutique, stock des produits (en vente / hors stock), roue et musique ON/OFF, liste des gérants.
+- **Gérant dans la mini-app** : le compte `OWNER_CHAT_ID` (et ceux de `ADMIN_IDS`) entre **sans mot de passe** via
+  l'icône ⚙️ en haut de la boutique, **Profil → Espace gérant**, ou le bouton du `/admin`. Barre gérant : 📦 Commandes
+  (stats + changement de statut), ⚙️ Réglages, et édition directe (logo, nom, crayon sur chaque produit, « + Nouveau produit »).
+- **Ajouter un gérant** : il envoie `/admin motdepasse` au bot en privé (le message est effacé), ou ajoute son ID dans `ADMIN_IDS`.
+  On le retire depuis `/admin` → 👥 Gérants.
 - **Commandes** : chaque commande arrive dans le chat `OWNER_CHAT_ID` avec les boutons *Prendre en charge / En route / Livrée / Annuler* ; le client est prévenu à chaque étape.
 - **Messages clients** : l'onglet Contact les transfère au gérant ; **réponds** au message dans Telegram pour répondre au client.
 - **Musique** : envoie simplement un **MP3 au bot** depuis le compte gérant → ajouté à la playlist, joué à l'entrée dans la boutique (et envoyé au `/start` si activé). `/music` pour les réglages rapides.
 - **Roue du jour** : Réglages → Roue des récompenses : libellés, type (remise %, remise €, livraison offerte, crédit, perdu), valeur et % de chance.
-- Autres commandes bot gérant : `/orders` (commandes en cours), `/promo <texte>` (envoi aux clients abonnés).
+- Autres commandes bot gérant : `/orders` (commandes en cours), `/promo <texte>` (envoi aux clients abonnés), `/music`, `/id`.
 
 Ouverte hors Telegram, la page passe en **mode démo** (données « Maison Brasa ») pour la montrer.
 

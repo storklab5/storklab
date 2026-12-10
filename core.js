@@ -199,5 +199,5 @@ function pickReward(rewards, rnd = Math.random) {
 
 module.exports = {
   TZ, validateInitData, signInitData, mulberry32, captchaTarget,
-  openStatus, today, cents, computeOrder, activeReward, RANKS, pickReward, toMin,
+  openStatus, today, localParts, cents, computeOrder, activeReward, RANKS, pickReward, toMin,
 };

@@ -5,7 +5,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const path = require('path');
 const { Bot, InlineKeyboard, InputFile } = require('grammy');
-const { shopDb, ordersDb, usersDb, UPLOAD_DIR, uid } = require('./store');
+const { shopDb, ordersDb, usersDb, UPLOAD_DIR, uid, migrate, makeBackupForTelegram } = require('./store');
 const { sniff } = require('./uploads');
 const { openStatus, localParts, TZ } = require('./core');
 
@@ -237,23 +237,10 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
     });
 
     /* ----- Sauvegarde / restauration (pour passer du PC à un hébergeur, ou garder une copie) ----- */
-    async function makeBackup(maxFile = Infinity) {
-      const files = {}; let skipped = 0;
-      for (const f of await fs.promises.readdir(UPLOAD_DIR).catch(() => [])) {
-        const st = await fs.promises.stat(path.join(UPLOAD_DIR, f)).catch(() => null);
-        if (!st || !st.isFile()) continue;
-        if (st.size > maxFile) { skipped++; continue; }
-        files[f] = (await fs.promises.readFile(path.join(UPLOAD_DIR, f))).toString('base64');
-      }
-      const json = JSON.stringify({ kind: 'tgshop-backup', v: 1, at: Date.now(), shop: shopDb.data, orders: ordersDb.data, users: usersDb.data, files });
-      return { gz: zlib.gzipSync(json), skipped, n: Object.keys(files).length };
-    }
     const pendingRestore = new Map(); // chatId → file_id
     bot.command(['backup', 'sauvegarde'], async (ctx) => {
       if (!isStaff(ctx.from?.id, ctx.chat.id)) return;
-      let b = await makeBackup();
-      // Telegram : un bot ne peut relire que des fichiers ≤ 20 Mo → on retire les gros médias (vidéos) si besoin
-      if (b.gz.length > 19 * 1024 * 1024) b = await makeBackup(3 * 1024 * 1024);
+      const b = await makeBackupForTelegram();
       const name = `sauvegarde-boutique-${new Date().toISOString().slice(0, 10)}.gz`;
       await ctx.replyWithDocument(new InputFile(b.gz, name), {
         caption: `💾 Sauvegarde : ${ordersDb.data.length} commande(s), ${Object.keys(usersDb.data).length} client(s), ${b.n} fichier(s)${b.skipped ? ` (${b.skipped} gros média(s) non inclus, à renvoyer à la main)` : ''}.\n\nPour la restaurer sur un autre serveur : envoie ce fichier au bot.`,
@@ -282,7 +269,7 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
           const safe = path.basename(f); if (!safe || safe.startsWith('.')) continue;
           await fs.promises.writeFile(path.join(UPLOAD_DIR, safe), Buffer.from(data, 'base64')); n++;
         }
-        shopDb.data = b.shop; ordersDb.data = b.orders; usersDb.data = b.users;
+        shopDb.data = b.shop; ordersDb.data = b.orders; usersDb.data = b.users; migrate();
         await Promise.all([shopDb.save(), ordersDb.save(), usersDb.save()]);
         await ctx.editMessageText(`✅ Sauvegarde restaurée : ${b.orders.length} commande(s), ${Object.keys(b.users).length} client(s), ${n} fichier(s). La boutique est à jour.`);
       } catch (e) {

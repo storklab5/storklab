@@ -115,7 +115,7 @@ const ordersDb = new JsonFile('orders.json', []);
 const usersDb = new JsonFile('users.json', {});
 
 // Migrations douces (si un ancien shop.json n'a pas certaines clés)
-(function migrate() {
+function migrate() {
   const seed = seedShop();
   const s = shopDb.data;
   s.shop = { ...seed.shop, ...s.shop };
@@ -126,6 +126,27 @@ const usersDb = new JsonFile('users.json', {});
   // Relances publiées sur un canal Telegram (gérées depuis /admin dans le bot)
   s.relances ||= { channel: process.env.CHANNEL_ID || '', messages: [] };
   if (!s.relances.channel && process.env.CHANNEL_ID) s.relances.channel = process.env.CHANNEL_ID;
-})();
+}
+migrate();
 
-module.exports = { DATA_DIR, UPLOAD_DIR, shopDb, ordersDb, usersDb, uid, seedShop };
+// Sauvegarde complète (boutique, commandes, clients, fichiers envoyés) en un seul fichier .gz
+async function makeBackup(maxFile = Infinity) {
+  const zlib = require('zlib');
+  const files = {}; let skipped = 0;
+  for (const f of await fs.promises.readdir(UPLOAD_DIR).catch(() => [])) {
+    const st = await fs.promises.stat(path.join(UPLOAD_DIR, f)).catch(() => null);
+    if (!st || !st.isFile()) continue;
+    if (st.size > maxFile) { skipped++; continue; }
+    files[f] = (await fs.promises.readFile(path.join(UPLOAD_DIR, f))).toString('base64');
+  }
+  const json = JSON.stringify({ kind: 'tgshop-backup', v: 1, at: Date.now(), shop: shopDb.data, orders: ordersDb.data, users: usersDb.data, files });
+  return { gz: zlib.gzipSync(json), skipped, n: Object.keys(files).length };
+}
+// Telegram : un bot ne relit que des fichiers ≤ 20 Mo → on retire les gros médias si besoin
+async function makeBackupForTelegram() {
+  let b = await makeBackup();
+  if (b.gz.length > 19 * 1024 * 1024) b = await makeBackup(3 * 1024 * 1024);
+  return b;
+}
+
+module.exports = { DATA_DIR, UPLOAD_DIR, shopDb, ordersDb, usersDb, uid, seedShop, migrate, makeBackupForTelegram };

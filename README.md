@@ -55,6 +55,8 @@ Le projet est prêt pour Railway (`railway.json`) : chaque `git push` sur GitHub
 **Transférer ta boutique actuelle** : avant d'éteindre ton PC, envoie `/backup` au bot → il t'envoie un fichier
 `sauvegarde-boutique-….gz`. Une fois en ligne, **renvoie ce fichier au bot** → bouton *Restaurer*. Produits, réglages,
 commandes, clients, images et musiques sont repris. `/backup` sert aussi à garder une copie de temps en temps.
+Si le bot tourne déjà en ligne, crée la sauvegarde depuis ton PC sans lancer le bot : `npm run backup` dans le dossier qui contient ton `data/`,
+puis envoie le fichier créé au bot.
 
 Autres hébergeurs : le `Dockerfile` fonctionne sur Fly.io, Render (avec disque persistant) ou un VPS. Monte un disque sur `/data` et mets `WEBAPP_URL`.
 

@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node test/flow.test.js"
+    "test": "node test/flow.test.js",
+    "backup": "node tools/backup.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",

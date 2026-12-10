@@ -9,7 +9,12 @@ const core = require('./core');
 const { sniff, ext, LIMITS } = require('./uploads');
 const { createBot } = require('./bot');
 
-const { BOT_TOKEN = '', WEBAPP_URL = '', ADMIN_PASSWORD = '', OWNER_CHAT_ID = '', PORT = 3000 } = process.env;
+const { BOT_TOKEN = '', ADMIN_PASSWORD = '', OWNER_CHAT_ID = '', PORT = 3000 } = process.env;
+// URL publique : WEBAPP_URL, sinon celle fournie automatiquement par l'hébergeur (Railway, Render, Fly).
+const WEBAPP_URL = process.env.WEBAPP_URL
+  || (process.env.RAILWAY_PUBLIC_DOMAIN && 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN)
+  || process.env.RENDER_EXTERNAL_URL
+  || (process.env.FLY_APP_NAME && `https://${process.env.FLY_APP_NAME}.fly.dev`) || '';
 // Gérants de confiance : OWNER_CHAT_ID + ADMIN_IDS (séparés par des virgules) + comptes déjà validés par mot de passe.
 const ADMIN_IDS = new Set([OWNER_CHAT_ID, ...String(process.env.ADMIN_IDS || '').split(/[\s,;]+/)].filter(Boolean).map(String));
 const isTrusted = (u) => !!u && (ADMIN_IDS.has(String(u.id)) || !!u.isAdmin);
@@ -18,6 +23,7 @@ const DRY = process.env.BOT_DRY_RUN === '1';
 const botApi = createBot({ token: BOT_TOKEN, webappUrl: WEBAPP_URL, ownerChatId: OWNER_CHAT_ID, adminIds: String(process.env.ADMIN_IDS || ''), adminPassword: ADMIN_PASSWORD, dryRun: DRY });
 const app = express();
 app.disable('x-powered-by');
+app.get('/health', (req, res) => res.json({ ok: true }));
 app.set('trust proxy', 1);
 
 /* ---------- Petits utilitaires ---------- */
@@ -403,7 +409,7 @@ app.use((err, req, res, _next) => {
 if (require.main === module) {
   if (!BOT_TOKEN) console.warn('⚠️  BOT_TOKEN manquant : l\'API utilisateur refusera les requêtes (initData non vérifiable). Le front passera en mode DÉMO.');
   if (!ADMIN_PASSWORD) console.warn('⚠️  ADMIN_PASSWORD manquant : espace gérant inaccessible.');
-  app.listen(PORT, () => console.log(`🛍  Boutique sur http://localhost:${PORT}`));
+  app.listen(PORT, '0.0.0.0', () => console.log(`🛍  Boutique sur http://localhost:${PORT}${WEBAPP_URL ? ' · en ligne : ' + WEBAPP_URL : ''}`));
   botApi.start();
 }
 

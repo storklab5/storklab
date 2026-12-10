@@ -2,6 +2,7 @@
 // Bot Telegram (grammy) : /start → WebApp, notifs gérant, statuts client, relai contact,
 // et ajout de musique d'ambiance en envoyant simplement un MP3 au bot.
 const fs = require('fs');
+const zlib = require('zlib');
 const path = require('path');
 const { Bot, InlineKeyboard, InputFile } = require('grammy');
 const { shopDb, ordersDb, usersDb, UPLOAD_DIR, uid } = require('./store');
@@ -232,6 +233,60 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
       const m = shopDb.data.shop.music;
       const list = m.tracks.map((t, i) => `${i + 1}. ${esc(t.name)}${t.id === m.welcomeTrack ? ' ⭐' : ''}`).join('\n') || '—';
       ctx.reply(`🎵 Musique : ${m.enabled ? 'activée' : 'désactivée'} · audio au /start : ${m.botWelcome ? 'oui' : 'non'}\n${list}\n\nEnvoie-moi un MP3 pour l'ajouter.`, { parse_mode: 'HTML', reply_markup: new InlineKeyboard().text(m.botWelcome ? '🔇 Ne plus envoyer au /start' : '🔊 Envoyer au /start', 'mu:toggle').text(m.enabled ? '⏸ Couper la musique' : '▶️ Activer', 'mu:enable') });
+    });
+
+    /* ----- Sauvegarde / restauration (pour passer du PC à un hébergeur, ou garder une copie) ----- */
+    async function makeBackup(maxFile = Infinity) {
+      const files = {}; let skipped = 0;
+      for (const f of await fs.promises.readdir(UPLOAD_DIR).catch(() => [])) {
+        const st = await fs.promises.stat(path.join(UPLOAD_DIR, f)).catch(() => null);
+        if (!st || !st.isFile()) continue;
+        if (st.size > maxFile) { skipped++; continue; }
+        files[f] = (await fs.promises.readFile(path.join(UPLOAD_DIR, f))).toString('base64');
+      }
+      const json = JSON.stringify({ kind: 'tgshop-backup', v: 1, at: Date.now(), shop: shopDb.data, orders: ordersDb.data, users: usersDb.data, files });
+      return { gz: zlib.gzipSync(json), skipped, n: Object.keys(files).length };
+    }
+    const pendingRestore = new Map(); // chatId → file_id
+    bot.command(['backup', 'sauvegarde'], async (ctx) => {
+      if (!isStaff(ctx.from?.id, ctx.chat.id)) return;
+      let b = await makeBackup();
+      // Telegram : un bot ne peut relire que des fichiers ≤ 20 Mo → on retire les gros médias (vidéos) si besoin
+      if (b.gz.length > 19 * 1024 * 1024) b = await makeBackup(3 * 1024 * 1024);
+      const name = `sauvegarde-boutique-${new Date().toISOString().slice(0, 10)}.gz`;
+      await ctx.replyWithDocument(new InputFile(b.gz, name), {
+        caption: `💾 Sauvegarde : ${ordersDb.data.length} commande(s), ${Object.keys(usersDb.data).length} client(s), ${b.n} fichier(s)${b.skipped ? ` (${b.skipped} gros média(s) non inclus, à renvoyer à la main)` : ''}.\n\nPour la restaurer sur un autre serveur : envoie ce fichier au bot.`,
+      });
+    });
+    bot.on(':document', async (ctx, next) => {
+      const d = ctx.msg.document;
+      if (!/^sauvegarde.*\.gz$/i.test(d.file_name || '')) return next();
+      if (!isStaff(ctx.from?.id, ctx.chat.id)) return;
+      if ((d.file_size || 0) > 20 * 1024 * 1024) return ctx.reply('Fichier trop lourd (20 Mo max via le bot).');
+      pendingRestore.set(String(ctx.chat.id), d.file_id);
+      ctx.reply('♻️ <b>Restaurer cette sauvegarde ?</b>\nProduits, réglages, commandes, clients et images actuels seront <b>remplacés</b>.', {
+        parse_mode: 'HTML', reply_markup: new InlineKeyboard().text('✅ Oui, restaurer', 'bk:ok').text('Annuler', 'bk:no'),
+      });
+    });
+    bot.callbackQuery(/^bk:(ok|no)$/, async (ctx) => {
+      if (!isStaff(ctx.from.id, ctx.chat?.id)) return ctx.answerCallbackQuery({ text: 'Réservé au gérant' });
+      const fid = pendingRestore.get(String(ctx.chat.id)); pendingRestore.delete(String(ctx.chat.id));
+      await ctx.answerCallbackQuery();
+      if (ctx.match[1] === 'no' || !fid) return ctx.editMessageText('Restauration annulée.');
+      try {
+        const b = JSON.parse(zlib.gunzipSync(await downloadTelegramFile(fid)).toString('utf8'));
+        if (b.kind !== 'tgshop-backup' || !b.shop || !Array.isArray(b.orders) || typeof b.users !== 'object') throw new Error('fichier invalide');
+        let n = 0;
+        for (const [f, data] of Object.entries(b.files || {})) {
+          const safe = path.basename(f); if (!safe || safe.startsWith('.')) continue;
+          await fs.promises.writeFile(path.join(UPLOAD_DIR, safe), Buffer.from(data, 'base64')); n++;
+        }
+        shopDb.data = b.shop; ordersDb.data = b.orders; usersDb.data = b.users;
+        await Promise.all([shopDb.save(), ordersDb.save(), usersDb.save()]);
+        await ctx.editMessageText(`✅ Sauvegarde restaurée : ${b.orders.length} commande(s), ${Object.keys(b.users).length} client(s), ${n} fichier(s). La boutique est à jour.`);
+      } catch (e) {
+        await ctx.editMessageText('❌ Restauration impossible : ' + (e.message || e));
+      }
     });
 
     // Le gérant envoie un MP3 (audio ou fichier) → ajouté à la playlist + joué à l'arrivée.
@@ -601,13 +656,16 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
       const staffCmds = [
         { command: 'start', description: 'Ouvrir la boutique' }, { command: 'admin', description: 'Espace gérant' },
         { command: 'orders', description: 'Commandes en cours' }, { command: 'music', description: 'Musique d\'ambiance' },
-        { command: 'promo', description: 'Envoyer une promo aux clients' }, { command: 'id', description: 'Afficher mon ID' },
+        { command: 'promo', description: 'Envoyer une promo aux clients' }, { command: 'backup', description: 'Sauvegarder la boutique' }, { command: 'id', description: 'Afficher mon ID' },
       ];
       const ids = new Set([ownerChatId, ...String(adminIds).split(/[\s,;]+/), ...Object.values(usersDb.data).filter((u) => u.isAdmin).map((u) => u.id)].filter(Boolean));
       for (const id of ids) { try { await bot.api.setMyCommands(staffCmds, { scope: { type: 'chat', chat_id: Number(id) } }); } catch {} }
       if (webappUrl) await bot.api.setChatMenuButton({ menu_button: { type: 'web_app', text: (shopDb.data.shop.name || 'Shop').slice(0, 16), web_app: { url: webAppUrl() } } });
     } catch (e) { console.warn('[bot] setup', e.description || e.message); }
-    bot.start({ drop_pending_updates: false, onStart: (i) => console.log(`[bot] @${i.username} en ligne`) });
+    bot.start({ drop_pending_updates: false, onStart: (i) => console.log(`[bot] @${i.username} en ligne`) }).catch((e) => {
+      if (e.error_code === 409) console.error('[bot] ⚠️  Le bot tourne déjà ailleurs (ex. sur ton PC). Un seul serveur à la fois peut le faire tourner : arrête l\'autre puis redémarre celui-ci.');
+      else console.error('[bot] arrêt', e.description || e.message);
+    });
     setInterval(() => relanceTick().catch((e) => console.error('[relances]', e.message)), 30000);
   }
 

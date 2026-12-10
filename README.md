@@ -37,7 +37,26 @@ npm start
 
 Le serveur doit être joignable en HTTPS :
 - **Test rapide** : `npx cloudflared tunnel --url http://localhost:3000` (ou ngrok) → mets l'URL obtenue dans `WEBAPP_URL` et dans BotFather.
-- **Production** : un VPS (pm2 + Caddy/Nginx pour le HTTPS), Railway, Render, Fly.io… Garde le dossier `data/` sur un disque persistant (il contient boutique, commandes, clients et fichiers envoyés).
+- **En ligne 24h/24** : voir ci-dessous (Railway conseillé).
+
+### Héberger en ligne sur Railway (conseillé)
+
+Le projet est prêt pour Railway (`railway.json`) : chaque `git push` sur GitHub redéploie automatiquement.
+
+1. Sur railway.com : **New Project → Deploy from GitHub repo** → choisis ce dépôt.
+2. Onglet **Variables** : ajoute `BOT_TOKEN`, `ADMIN_PASSWORD`, `OWNER_CHAT_ID` (+ `ADMIN_IDS`, `CHANNEL_ID` si besoin).
+   Inutile de mettre `PORT` ou `WEBAPP_URL` : ils sont détectés tout seuls.
+3. **Settings → Networking → Generate Domain** → tu obtiens `https://xxx.up.railway.app`.
+4. Ajoute un **Volume** au service (clic droit sur le service → *Attach volume*, chemin `/data`) :
+   c'est le disque qui garde boutique, commandes, clients, images et MP3 entre deux déploiements. Sans volume, tout est effacé à chaque mise à jour.
+5. Dans BotFather : `/mybots` → ton bot → *Bot Settings* → *Menu Button* / *Configure Mini App* → mets l'URL Railway.
+6. **Arrête le serveur sur ton PC** : un même bot ne peut tourner qu'à un seul endroit à la fois (sinon erreur 409 dans les logs).
+
+**Transférer ta boutique actuelle** : avant d'éteindre ton PC, envoie `/backup` au bot → il t'envoie un fichier
+`sauvegarde-boutique-….gz`. Une fois en ligne, **renvoie ce fichier au bot** → bouton *Restaurer*. Produits, réglages,
+commandes, clients, images et musiques sont repris. `/backup` sert aussi à garder une copie de temps en temps.
+
+Autres hébergeurs : le `Dockerfile` fonctionne sur Fly.io, Render (avec disque persistant) ou un VPS. Monte un disque sur `/data` et mets `WEBAPP_URL`.
 
 ## 5. Utiliser
 
@@ -59,7 +78,7 @@ Le serveur doit être joignable en HTTPS :
 - **Messages clients** : l'onglet Contact les transfère au gérant ; **réponds** au message dans Telegram : le client reçoit la réponse directement dans la mini-app (onglet Contact, avec badge non lu) + une notif Telegram.
 - **Musique** : envoie simplement un **MP3 au bot** depuis le compte gérant → ajouté à la playlist, joué à l'entrée dans la boutique (et envoyé au `/start` si activé). `/music` pour les réglages rapides.
 - **Roue du jour** : Réglages → Roue des récompenses : libellés, type (remise %, remise €, livraison offerte, crédit, perdu), valeur et % de chance.
-- Autres commandes bot gérant : `/orders` (commandes en cours), `/promo <texte>` (envoi aux clients abonnés), `/music`, `/id`.
+- Autres commandes bot gérant : `/orders` (commandes en cours), `/promo <texte>` (envoi aux clients abonnés), `/music`, `/backup` (sauvegarde complète, à renvoyer au bot pour restaurer), `/id`.
 
 Ouverte hors Telegram, la page passe en **mode démo** (données « Maison Brasa ») pour la montrer.
 

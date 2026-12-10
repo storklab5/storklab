@@ -359,6 +359,30 @@ step('annulation : le crédit utilisé est rendu', async () => {
   assert.equal((await botApi.applyStatus(o.id, 'delivered', 999)).error, 'final');
 });
 
+step('sauvegarde /backup puis restauration en envoyant le fichier au bot', async () => {
+  const cmd = (from, c) => update(msg(from, { text: '/' + c, entities: [{ type: 'bot_command', offset: 0, length: c.length + 1 }] }));
+  const { shopDb } = require('../store');
+  const before = shopDb.data.shop.name;
+  await cmd(OWNER, 'backup');
+  const doc = [...botApi.outbox].reverse().find((m) => m.method === 'sendDocument');
+  assert.ok(doc, 'document envoyé');
+  assert.match(doc.payload.caption, /Sauvegarde : 5 commande/);
+  const input = doc.payload.document;
+  assert.ok(Buffer.isBuffer(input.fileData)); assert.match(input.filename, /^sauvegarde-boutique-.*\.gz$/);
+  botApi.testFiles.BK1 = input.fileData;
+  // Un client ne peut pas restaurer
+  await update(msg(USER, { document: { file_id: 'BK1', file_unique_id: 'u', file_name: 'sauvegarde-boutique.gz', file_size: 100 } }));
+  // On modifie la boutique, puis on restaure
+  shopDb.data.shop.name = 'Nom modifié';
+  await update(msg(OWNER, { document: { file_id: 'BK1', file_unique_id: 'u', file_name: 'sauvegarde-boutique.gz', file_size: 100 } }));
+  assert.match(lastTo(999).payload.text, /Restaurer cette sauvegarde/);
+  await update({ callback_query: { id: 'bk', from: { ...OWNER, is_bot: false }, chat_instance: '1', data: 'bk:ok', message: { message_id: 80, date: 0, chat: { id: 999, type: 'private' }, text: 'x' } } });
+  const done = [...botApi.outbox].reverse().find((m) => m.method === 'editMessageText');
+  assert.match(done.payload.text, /Sauvegarde restaurée : 5 commande/);
+  assert.equal(shopDb.data.shop.name, before);
+  assert.equal((await get('menu')).shop.name, before);
+});
+
 step('fichiers JSON écrits sur disque', async () => {
   await new Promise((r) => setTimeout(r, 100));
   const orders = JSON.parse(fs.readFileSync(path.join(DATA, 'orders.json')));

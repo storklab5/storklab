@@ -22,6 +22,7 @@ function seedShop() {
       name: 'Maison Brasa',
       slogan: 'Burgers & street food · livraison',
       logo: '',
+      wordmark: '',
       video: '',
       bgImage: '',
       accent: '#7C5CFF',

@@ -116,6 +116,19 @@ h2.ttl{font-size:26px;font-weight:700;letter-spacing:-.3px;margin:8px 2px 14px}
 .logo img{width:100%;height:100%;object-fit:cover}
 .gen{width:100%;height:100%;display:grid;place-items:center;font-weight:800;color:rgba(255,255,255,.92);text-shadow:0 4px 20px rgba(0,0,0,.25);position:relative;overflow:hidden}
 .gen::after{content:'';position:absolute;inset:0;background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.22),transparent 45%),repeating-linear-gradient(135deg,rgba(255,255,255,.04) 0 8px,transparent 8px 16px)}
+/* Logo animé (image complète logo + nom) */
+.wm{position:relative;width:min(84vw,360px);margin:0 auto}
+.wm::before{content:'';position:absolute;inset:8% 4%;border-radius:50%;background:radial-gradient(closest-side,var(--acc-25),transparent);filter:blur(18px);animation:wmGlow 4.2s ease-in-out infinite}
+.wmi{position:relative;animation:wmFloat 4.2s ease-in-out infinite;transform-origin:50% 80%}
+.wmi img{display:block;width:100%;height:auto;filter:drop-shadow(0 12px 26px rgba(0,0,0,.6))}
+.wmi .sh{position:absolute;inset:0;-webkit-mask:var(--wm) center/100% 100% no-repeat;mask:var(--wm) center/100% 100% no-repeat;background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.6) 50%,transparent 58%);background-size:260% 100%;background-position:160% 0;animation:wmShine 5.5s 1.4s ease-in-out infinite;pointer-events:none}
+@keyframes wmFloat{0%,100%{transform:translateY(0) rotate(-.7deg)}50%{transform:translateY(-8px) rotate(.7deg)}}
+@keyframes wmShine{0%{background-position:160% 0}30%,100%{background-position:-60% 0}}
+@keyframes wmGlow{0%,100%{opacity:.55;transform:scale(.95)}50%{opacity:1;transform:scale(1.04)}}
+.hero .wm{margin-bottom:4px}
+.sp-wm{opacity:0;transform:scale(.86) translateY(14px);filter:blur(12px);transition:opacity 1s ease,transform 1.3s var(--ease),filter 1s ease}
+.sp-wm.in{opacity:1;transform:none;filter:none}
+@media (prefers-reduced-motion:reduce){.wm::before,.wmi,.wmi .sh{animation:none}}
 .hero h1{font-size:30px;font-weight:800;letter-spacing:-.5px;margin-top:12px;line-height:1.1}
 .hero p{color:var(--mut);margin-top:4px}
 .rating{display:inline-flex;align-items:center;gap:6px;margin-top:10px;height:30px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--bd);font-size:13px;font-weight:500}
@@ -631,6 +644,11 @@ function gen(name, extra = '') {
   return `<div class="gen" style="background:linear-gradient(135deg,hsl(${h} 72% 52%),hsl(${(h + 48) % 360} 68% 26%));${extra}">${esc(ch)}</div>`;
 }
 const thumb = (p) => (p.photo ? `<img loading="lazy" src="${esc(p.photo)}" alt="">` : gen(p.name));
+// Logo animé : image complète (logo + nom) qui flotte avec un reflet qui passe
+function wordmarkHtml(sh, cls = '') {
+  const u = esc(sh.wordmark);
+  return `<div class="wm ${cls}"><div class="wmi" style="--wm:url('${u}')"><img src="${u}" alt="${esc(sh.name)}" draggable="false"><i class="sh"></i></div></div>`;
+}
 const logoHtml = (sh) => (sh.logo ? `<img src="${esc(sh.logo)}" alt="">` : gen(sh.name));
 
 /* ---------- i18n ---------- */
@@ -704,7 +722,7 @@ const Demo = (() => {
   const P = (id, name, cat, price, x = {}) => ({ id, name, cat, price, options: [], desc: '', photo: '', video: '', available: true, createdAt: now - day * 30, ...x });
   const db = {
     shop: {
-      name: 'Maison Brasa', slogan: 'Burgers & street food · livraison', logo: '', video: '', bgImage: '', accent: '#7C5CFF', sav: '', owner: '',
+      name: 'Maison Brasa', slogan: 'Burgers & street food · livraison', logo: '', wordmark: '', video: '', bgImage: '', accent: '#7C5CFF', sav: '', owner: '',
       hours: { mode: 'open', h24: false, open: '11:00', close: '23:00' },
       delivery: { enabled: true, eta: '25 à 40 min', freeFrom: 30, slots: ['19h – 20h', '20h – 21h', '21h – 22h'] },
       postal: { enabled: true, fee: 6.9 }, welcome: { enabled: true, percent: 10 },
@@ -1017,8 +1035,8 @@ VIEWS.shop = function () {
   v.innerHTML = `${S.demo ? `<div class="demo rise">${t('demo_banner')}</div>` : ''}
     ${topBar()}
     <div class="hero">
-      <div class="logo rise" style="--i:1" ${S.admin ? 'data-act="settings" data-sec="identity" data-edit' : ''}>${logoHtml(sh)}</div>
-      <h1 class="rise" style="--i:2" ${S.admin ? 'data-act="settings" data-sec="identity" data-edit' : ''}>${esc(sh.name)}</h1>
+      ${sh.wordmark ? `<div class="rise" style="--i:1" ${S.admin ? 'data-act="settings" data-sec="identity" data-edit' : ''}>${wordmarkHtml(sh)}</div>` : `<div class="logo rise" style="--i:1" ${S.admin ? 'data-act="settings" data-sec="identity" data-edit' : ''}>${logoHtml(sh)}</div>
+      <h1 class="rise" style="--i:2" ${S.admin ? 'data-act="settings" data-sec="identity" data-edit' : ''}>${esc(sh.name)}</h1>`}
       <p class="rise" style="--i:3">${esc(sh.slogan)}</p>
       <div class="rating rise" style="--i:4" ${S.admin ? 'data-act="settings" data-sec="identity" data-edit' : ''}>${sh.reviewsCount ? `${stars(sh.rating)}<b>${sh.rating.toFixed(1)}</b><span class="mut">· ${t('reviews_n', { n: sh.reviewsCount })}</span>` : `✦ ${t('new_shop')}`}</div>
     </div>
@@ -1548,9 +1566,16 @@ const Splash = {
   async run() {
     const sh = S.menu.shop;
     const sp = $('#splash');
-    $('#spLogo').innerHTML = logoHtml(sh);
-    await sleep(30); sp.classList.add('go');
-    await sleep(RM ? 0 : 650); await this.title($('#spTitle'), sh.name);
+    if (sh.wordmark) {
+      $('#spLogoWrap').classList.add('hide'); $('#spTitle').classList.add('hide');
+      $('#spLogoWrap').insertAdjacentHTML('afterend', wordmarkHtml(sh, 'sp-wm'));
+      const img = $('.sp-wm img'); await Promise.race([img.decode ? img.decode().catch(() => {}) : null, sleep(1500)]);
+      sp.classList.add('go'); await sleep(RM ? 0 : 200); $('.sp-wm').classList.add('in'); await sleep(RM ? 0 : 1300);
+    } else {
+      $('#spLogo').innerHTML = logoHtml(sh);
+      await sleep(30); sp.classList.add('go');
+      await sleep(RM ? 0 : 650); await this.title($('#spTitle'), sh.name);
+    }
     if (sh.slogan) { $('#spSlogan').textContent = sh.slogan; $('#spSlogan').classList.add('in'); await sleep(RM ? 0 : 350); }
     if (Music.available() && !Music.muted) {
       const b = $('#spEnter'); b.innerHTML = ic('music') + t('enter_shop'); b.classList.add('in');
@@ -1833,7 +1858,7 @@ const Admin = {
   },
   head(title, saveAct) { return `<div class="ed-head"><button class="ib tap" data-act="ed-close">${ic('back')}</button><h3>${title}</h3><button class="btn sm tap" data-act="${saveAct}">${ic('check')}${t('save')}</button></div>`; },
   up(k, kind, url) {
-    const media = !url ? ic(kind === 'video' ? 'play' : 'image') : kind === 'video' ? `<video src="${esc(url)}" muted loop autoplay playsinline></video>` : `<img src="${esc(url)}" alt="">`;
+    const media = !url ? ic(kind === 'video' ? 'play' : 'image') : kind === 'video' ? `<video src="${esc(url)}" muted loop autoplay playsinline></video>` : `<img src="${esc(url)}" alt=""${k === 'shop.wordmark' ? ' style="object-fit:contain;height:110px;min-height:0;padding:6px;box-sizing:border-box"' : ''}>`;
     return `<div class="up"><div class="pv">${media}</div><div class="row" style="gap:6px"><button class="btn sm ghost tap" data-act="a-upload" data-kind="${kind}" data-k="${k}">${ic('image')}${t('a_upload')}</button>${url ? `<button class="btn sm danger tap" data-act="a-clear" data-k="${k}">${t('a_remove')}</button>` : ''}</div></div>`;
   },
   inp(k, label, type = 'text', extra = '') { const v = getP(this.D, k); return `<label class="field"><span>${label}</span><input class="inp" data-k="${k}" data-t="${type === 'number' ? 'num' : 'str'}" type="${type}" value="${esc(nn(v, ''))}" ${extra}></label>`; },
@@ -1895,6 +1920,8 @@ const Admin = {
     this.showEditor(`${this.head(t('a_settings'), 's-save')}<div class="ed-body aform">
       <p class="mut" style="font-size:13px;margin:0 4px 12px">${t('s_stats', { o: S.astate.stats ? S.astate.stats.orders : 0, u: S.astate.stats ? S.astate.stats.users : 0 })}</p>
       ${sec('identity', 'shop', t('s_identity'), `
+        <div class="lbl" style="margin-top:0">${t('s_wordmark')}</div>${this.up('shop.wordmark', 'image', sh.wordmark)}
+        <p class="mut" style="font-size:12px;margin:6px 0 12px">${t('s_wordmark_h')}</p>
         <div class="two"><div><div class="lbl" style="margin-top:0">${t('s_logo')}</div>${this.up('shop.logo', 'image', sh.logo)}</div><div><div class="lbl" style="margin-top:0">${t('s_bgimage')}</div>${this.up('shop.bgImage', 'image', sh.bgImage)}</div></div>
         <div class="lbl">${t('s_bgvideo_l')}</div>${this.up('shop.video', 'video', sh.video)}
         <p class="mut" style="font-size:12px;margin:6px 0 12px">${t('s_bgvideo')}</p>

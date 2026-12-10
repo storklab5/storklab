@@ -1,0 +1,286 @@
+'use strict';
+// Bot Telegram (grammy) : /start → WebApp, notifs gérant, statuts client, relai contact,
+// et ajout de musique d'ambiance en envoyant simplement un MP3 au bot.
+const fs = require('fs');
+const path = require('path');
+const { Bot, InlineKeyboard, InputFile } = require('grammy');
+const { shopDb, ordersDb, usersDb, UPLOAD_DIR, uid } = require('./store');
+const { sniff } = require('./uploads');
+
+const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const eur = (c) => (c / 100).toFixed(2).replace('.', ',') + ' €';
+
+const STATUS = ['new', 'accepted', 'enroute', 'delivered', 'cancelled'];
+const T = {
+  fr: { new: 'Nouvelle', accepted: 'Prise en charge', enroute: 'En route', delivered: 'Livrée', cancelled: 'Annulée',
+    st_accepted: '👨‍🍳 Ta commande #{n} est prise en charge !', st_enroute: '🛵 Ta commande #{n} est en route !',
+    st_delivered: '✅ Commande #{n} livrée. Bon appétit ! Tu peux la noter dans l\'Historique.', st_cancelled: '❌ Ta commande #{n} a été annulée. Contacte-nous pour toute question.',
+    confirm: '🧾 Commande #{n} reçue — total {t}. On te tient au courant ici.', open: '🛍 Ouvrir la boutique', welcome: 'Bienvenue chez <b>{s}</b> 👋\nTouche le bouton ci-dessous pour commander.', reply: '💬 Réponse de la boutique :' },
+  en: { new: 'New', accepted: 'Accepted', enroute: 'On the way', delivered: 'Delivered', cancelled: 'Cancelled',
+    st_accepted: '👨‍🍳 Your order #{n} is being prepared!', st_enroute: '🛵 Your order #{n} is on the way!',
+    st_delivered: '✅ Order #{n} delivered. Enjoy! You can rate it in History.', st_cancelled: '❌ Your order #{n} was cancelled. Contact us with any question.',
+    confirm: '🧾 Order #{n} received — total {t}. We\'ll keep you posted here.', open: '🛍 Open the shop', welcome: 'Welcome to <b>{s}</b> 👋\nTap the button below to order.', reply: '💬 Reply from the shop:' },
+  es: { new: 'Nuevo', accepted: 'En preparación', enroute: 'En camino', delivered: 'Entregado', cancelled: 'Cancelado',
+    st_accepted: '👨‍🍳 ¡Tu pedido #{n} está en preparación!', st_enroute: '🛵 ¡Tu pedido #{n} está en camino!',
+    st_delivered: '✅ Pedido #{n} entregado. ¡Buen provecho!', st_cancelled: '❌ Tu pedido #{n} ha sido cancelado.',
+    confirm: '🧾 Pedido #{n} recibido — total {t}.', open: '🛍 Abrir la tienda', welcome: 'Bienvenido a <b>{s}</b> 👋\nToca el botón para pedir.', reply: '💬 Respuesta de la tienda:' },
+  de: { new: 'Neu', accepted: 'In Bearbeitung', enroute: 'Unterwegs', delivered: 'Geliefert', cancelled: 'Storniert',
+    st_accepted: '👨‍🍳 Deine Bestellung #{n} wird zubereitet!', st_enroute: '🛵 Deine Bestellung #{n} ist unterwegs!',
+    st_delivered: '✅ Bestellung #{n} geliefert. Guten Appetit!', st_cancelled: '❌ Deine Bestellung #{n} wurde storniert.',
+    confirm: '🧾 Bestellung #{n} erhalten — Summe {t}.', open: '🛍 Shop öffnen', welcome: 'Willkommen bei <b>{s}</b> 👋\nTippe unten, um zu bestellen.', reply: '💬 Antwort des Shops:' },
+  it: { new: 'Nuovo', accepted: 'In preparazione', enroute: 'In consegna', delivered: 'Consegnato', cancelled: 'Annullato',
+    st_accepted: '👨‍🍳 Il tuo ordine #{n} è in preparazione!', st_enroute: '🛵 Il tuo ordine #{n} è in consegna!',
+    st_delivered: '✅ Ordine #{n} consegnato. Buon appetito!', st_cancelled: '❌ Il tuo ordine #{n} è stato annullato.',
+    confirm: '🧾 Ordine #{n} ricevuto — totale {t}.', open: '🛍 Apri il negozio', welcome: 'Benvenuto da <b>{s}</b> 👋\nTocca il pulsante per ordinare.', reply: '💬 Risposta del negozio:' },
+  ar: { new: 'جديد', accepted: 'قيد التحضير', enroute: 'في الطريق', delivered: 'تم التوصيل', cancelled: 'ملغى',
+    st_accepted: '👨‍🍳 طلبك #{n} قيد التحضير!', st_enroute: '🛵 طلبك #{n} في الطريق!',
+    st_delivered: '✅ تم توصيل الطلب #{n}. بالهناء!', st_cancelled: '❌ تم إلغاء طلبك #{n}.',
+    confirm: '🧾 تم استلام الطلب #{n} — المجموع {t}.', open: '🛍 افتح المتجر', welcome: 'مرحبًا بك في <b>{s}</b> 👋\nاضغط على الزر للطلب.', reply: '💬 رد المتجر:' },
+};
+const tr = (lang, k, vars = {}) => String((T[lang] || T.fr)[k] ?? T.fr[k] ?? k).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? '');
+
+function createBot({ token, webappUrl, ownerChatId, dryRun = false }) {
+  const outbox = [];
+  const testFiles = {}; // mode test : file_id → Buffer
+  if (!token) {
+    console.warn('[bot] BOT_TOKEN absent : bot désactivé (les notifications sont seulement loguées).');
+  }
+  const bot = token
+    ? new Bot(token, dryRun ? { botInfo: { id: 1, is_bot: true, first_name: 'TestBot', username: 'test_bot', can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false } } : undefined)
+    : null;
+
+  // Mode test : on intercepte tous les appels API au lieu de parler à Telegram.
+  if (bot && dryRun) {
+    let mid = 1000;
+    bot.api.config.use(async (_prev, method, payload) => {
+      outbox.push({ method, payload });
+      const result = method === 'getFile' ? { file_id: payload.file_id, file_path: 'test/' + payload.file_id }
+        : method.startsWith('send') ? { message_id: ++mid, chat: { id: payload.chat_id }, date: 0, audio: { file_id: 'AUDIO_' + mid } } : true;
+      return { ok: true, result };
+    });
+  }
+
+  const send = async (chatId, text, extra = {}) => {
+    if (!chatId) return null;
+    if (!bot) { console.log(`[bot:off] → ${chatId}: ${text.replace(/<[^>]+>/g, '')}`); return null; }
+    try { return await bot.api.sendMessage(chatId, text, { parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...extra }); }
+    catch (e) { console.error('[bot] sendMessage', chatId, e.description || e.message); return null; }
+  };
+
+  const isStaff = (fromId, chatId) => {
+    if (ownerChatId && (String(fromId) === String(ownerChatId) || String(chatId) === String(ownerChatId))) return true;
+    return !!usersDb.data[fromId]?.isAdmin;
+  };
+
+  const webAppUrl = (q = '') => (webappUrl || '').replace(/\/$/, '') + '/' + q;
+
+  /* ----- Messages gérant ----- */
+  function orderText(o) {
+    const lines = o.lines.map((l) => `• ${l.qty} × ${esc(l.name)}${l.optLabel ? ' (' + esc(l.optLabel) + ')' : ''} — ${eur(l.total)}`).join('\n');
+    const where = o.mode === 'postal'
+      ? `📦 Envoi postal\n${esc(o.address)}, ${esc(o.postcode)} ${esc(o.city)}`
+      : `🛵 ${esc(o.zone?.name)} · ${o.slot === 'asap' ? 'Dès que possible' : esc(o.slot)}\n${esc(o.address)}${o.postcode ? ', ' + esc(o.postcode) : ''}`;
+    const disc = [o.welcome ? `Remise bienvenue −${eur(o.welcome)}` : '', o.rewardDisc ? `Roue −${eur(o.rewardDisc)}` : '', o.creditUsed ? `Crédit −${eur(o.creditUsed)}` : '']
+      .filter(Boolean).join(' · ');
+    return [
+      `🧾 <b>Commande #${o.number}</b> — ${tr('fr', o.status)}`,
+      `👤 ${esc(o.customer.name)}${o.customer.username ? ' (@' + esc(o.customer.username) + ')' : ''} · <code>${o.customer.id}</code>`,
+      `📞 ${esc(o.phone)}`,
+      where,
+      o.note ? `📝 ${esc(o.note)}` : '',
+      '',
+      lines,
+      '',
+      `Sous-total ${eur(o.subtotal)} · Frais ${eur(o.fee)}${disc ? '\n' + disc : ''}`,
+      `<b>Total ${eur(o.total)}</b> · ${o.payment === 'card' ? '💳 Carte' : '💶 Espèces'} à la livraison`,
+    ].filter((x) => x !== '').join('\n');
+  }
+  function orderKeyboard(o) {
+    const kb = new InlineKeyboard();
+    const btn = { accepted: '👨‍🍳 Prendre en charge', enroute: '🛵 En route', delivered: '✅ Livrée', cancelled: '❌ Annuler' };
+    const next = { new: ['accepted', 'cancelled'], accepted: ['enroute', 'cancelled'], enroute: ['delivered', 'cancelled'] }[o.status] || [];
+    next.forEach((s) => kb.text(btn[s], `st:${o.id}:${s}`));
+    return next.length ? kb : undefined;
+  }
+
+  async function notifyNewOrder(o) {
+    const m = await send(ownerChatId, orderText(o), { reply_markup: orderKeyboard(o) });
+    if (m) { o.ownerMsg = { chat: m.chat.id, id: m.message_id }; ordersDb.save(); }
+    const u = usersDb.data[o.customer.id];
+    if (!u || u.notif?.orders !== false) await send(o.customer.id, tr(u?.lang, 'confirm', { n: o.number, t: eur(o.total) }));
+  }
+
+  /** Change le statut d'une commande (utilisé par les boutons inline et réutilisable ailleurs). */
+  async function applyStatus(orderId, status, actorId) {
+    const o = ordersDb.data.find((x) => x.id === orderId);
+    if (!o) return { ok: false, error: 'not_found' };
+    if (!STATUS.includes(status)) return { ok: false, error: 'bad_status' };
+    if (o.status === 'delivered' || o.status === 'cancelled') return { ok: false, error: 'final' };
+    if (STATUS.indexOf(status) <= STATUS.indexOf(o.status) && status !== 'cancelled') return { ok: false, error: 'backwards' };
+    o.status = status;
+    o.history.push({ status, at: Date.now(), by: actorId });
+    // Annulation : on rend le crédit utilisé.
+    if (status === 'cancelled' && o.creditUsed) {
+      const u = usersDb.data[o.customer.id];
+      if (u) { u.credit = Math.round(((u.credit || 0) * 100 + o.creditUsed)) / 100; usersDb.save(); }
+    }
+    await ordersDb.save();
+    if (bot && o.ownerMsg) {
+      try { await bot.api.editMessageText(o.ownerMsg.chat, o.ownerMsg.id, orderText(o), { parse_mode: 'HTML', reply_markup: orderKeyboard(o) }); } catch (e) { /* message identique / supprimé */ }
+    }
+    const u = usersDb.data[o.customer.id];
+    if (!u || u.notif?.orders !== false) await send(o.customer.id, tr(u?.lang, 'st_' + status, { n: o.number }), status === 'delivered' && webappUrl ? { reply_markup: new InlineKeyboard().webApp('⭐ Noter', webAppUrl('?tab=history')) } : {});
+    return { ok: true, order: o };
+  }
+
+  async function forwardContact(user, text) {
+    const who = `${esc([user.first_name, user.last_name].filter(Boolean).join(' '))}${user.username ? ' (@' + esc(user.username) + ')' : ''}`;
+    return send(ownerChatId, `💬 <b>Message client</b> — ${who}\n#u${user.id}\n\n${esc(text)}\n\n<i>Réponds à ce message pour répondre au client.</i>`);
+  }
+  async function notifyReview(r, product) {
+    return send(ownerChatId, `⭐ <b>Nouvel avis</b> ${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}\n${esc(product?.name)} — ${esc(r.name)}\n${esc(r.text || '')}`);
+  }
+
+  /* ----- Ajout de musique : MP3 envoyé au bot ----- */
+  async function downloadTelegramFile(fileId) {
+    const f = await bot.api.getFile(fileId);
+    if (dryRun) return testFiles[fileId] || Buffer.alloc(0);
+    const res = await fetch(`https://api.telegram.org/file/bot${token}/${f.file_path}`);
+    if (!res.ok) throw new Error('download ' + res.status);
+    return Buffer.from(await res.arrayBuffer());
+  }
+  async function addTrackFromTelegram({ fileId, name, bytes }) {
+    const buf = bytes || await downloadTelegramFile(fileId);
+    if (buf.length > 20 * 1024 * 1024) throw new Error('too_big');
+    if (sniff(buf) !== 'audio') throw new Error('not_mp3');
+    const fname = uid(12) + '.mp3';
+    await fs.promises.writeFile(path.join(UPLOAD_DIR, fname), buf);
+    const m = shopDb.data.shop.music;
+    const track = { id: uid(8), name: String(name || 'Morceau').slice(0, 80), url: '/uploads/' + fname, tgFileId: fileId || '' };
+    m.tracks.push(track);
+    m.enabled = true;
+    if (!m.welcomeTrack) m.welcomeTrack = track.id;
+    await shopDb.save();
+    return track;
+  }
+
+  async function sendWelcomeAudio(chatId) {
+    const m = shopDb.data.shop.music;
+    if (!m.enabled || !m.botWelcome || !m.tracks.length) return;
+    const t = m.tracks.find((x) => x.id === m.welcomeTrack) || m.tracks[0];
+    const fp = path.join(UPLOAD_DIR, path.basename(t.url));
+    try {
+      const src = t.tgFileId || (fs.existsSync(fp) ? new InputFile(fp, t.name + '.mp3') : null);
+      if (!src) return;
+      const msg = await bot.api.sendAudio(chatId, src, { title: t.name, performer: shopDb.data.shop.name, disable_notification: true });
+      if (!t.tgFileId && msg?.audio?.file_id) { t.tgFileId = msg.audio.file_id; shopDb.save(); }
+    } catch (e) { console.error('[bot] sendAudio', e.description || e.message); }
+  }
+
+  if (bot) {
+    bot.catch((e) => console.error('[bot] error', e.error?.description || e.error?.message || e.message));
+
+    bot.command('start', async (ctx) => {
+      const S = shopDb.data.shop;
+      const payload = ctx.match || '';
+      const q = /^p_[\w-]+$/.test(payload) ? '?p=' + payload.slice(2) : '';
+      const lang = (ctx.from?.language_code || 'fr').slice(0, 2);
+      const kb = webappUrl ? new InlineKeyboard().webApp(tr(lang, 'open'), webAppUrl(q)) : undefined;
+      await ctx.reply(tr(lang, 'welcome', { s: esc(S.name) }), { parse_mode: 'HTML', reply_markup: kb });
+      if (webappUrl) {
+        try { await ctx.api.setChatMenuButton({ chat_id: ctx.chat.id, menu_button: { type: 'web_app', text: S.name.slice(0, 16) || 'Shop', web_app: { url: webAppUrl() } } }); } catch {}
+      }
+      await sendWelcomeAudio(ctx.chat.id);
+    });
+
+    bot.command('id', (ctx) => ctx.reply(`Chat ID : <code>${ctx.chat.id}</code>\nTon ID : <code>${ctx.from?.id}</code>`, { parse_mode: 'HTML' }));
+
+    bot.command('orders', async (ctx) => {
+      if (!isStaff(ctx.from?.id, ctx.chat.id)) return;
+      const open = ordersDb.data.filter((o) => !['delivered', 'cancelled'].includes(o.status)).slice(-10);
+      if (!open.length) return ctx.reply('Aucune commande en cours 🎉');
+      for (const o of open) await ctx.reply(orderText(o), { parse_mode: 'HTML', reply_markup: orderKeyboard(o) });
+    });
+
+    bot.command('promo', async (ctx) => {
+      if (!isStaff(ctx.from?.id, ctx.chat.id)) return;
+      const text = (ctx.match || '').trim();
+      if (!text) return ctx.reply('Usage : /promo Ton message promo');
+      let n = 0;
+      for (const u of Object.values(usersDb.data)) {
+        if (u.notif?.promo === false) continue;
+        if (await send(u.id, '🎁 ' + esc(text))) n++;
+        await new Promise((r) => setTimeout(r, 40)); // reste sous les limites Telegram
+      }
+      ctx.reply(`Promo envoyée à ${n} client(s).`);
+    });
+
+    bot.command('music', async (ctx) => {
+      if (!isStaff(ctx.from?.id, ctx.chat.id)) return;
+      const m = shopDb.data.shop.music;
+      const list = m.tracks.map((t, i) => `${i + 1}. ${esc(t.name)}${t.id === m.welcomeTrack ? ' ⭐' : ''}`).join('\n') || '—';
+      ctx.reply(`🎵 Musique : ${m.enabled ? 'activée' : 'désactivée'} · audio au /start : ${m.botWelcome ? 'oui' : 'non'}\n${list}\n\nEnvoie-moi un MP3 pour l'ajouter.`, { parse_mode: 'HTML', reply_markup: new InlineKeyboard().text(m.botWelcome ? '🔇 Ne plus envoyer au /start' : '🔊 Envoyer au /start', 'mu:toggle').text(m.enabled ? '⏸ Couper la musique' : '▶️ Activer', 'mu:enable') });
+    });
+
+    // Le gérant envoie un MP3 (audio ou fichier) → ajouté à la playlist + joué à l'arrivée.
+    bot.on([':audio', ':document'], async (ctx, next) => {
+      const a = ctx.msg.audio || ctx.msg.document;
+      const isAudio = !!ctx.msg.audio || /audio\/(mpeg|mp3)/.test(a.mime_type || '') || /\.mp3$/i.test(a.file_name || '');
+      if (!isAudio) return next();
+      if (!isStaff(ctx.from?.id, ctx.chat.id)) return ctx.reply('🎵 Merci ! Seul le gérant peut ajouter de la musique.');
+      if ((a.file_size || 0) > 20 * 1024 * 1024) return ctx.reply('Fichier trop lourd (20 Mo max via le bot).');
+      try {
+        const name = a.title || (a.file_name || 'Morceau').replace(/\.mp3$/i, '');
+        const t = await addTrackFromTelegram({ fileId: a.file_id, name });
+        const m = shopDb.data.shop.music;
+        await ctx.reply(`✅ « ${esc(t.name)} » ajouté à la playlist (${m.tracks.length} morceau·x). La musique démarre quand les clients entrent dans la boutique.`, {
+          parse_mode: 'HTML',
+          reply_markup: new InlineKeyboard().text('⭐ Jouer celui-ci à l\'arrivée', `mu:welcome:${t.id}`).row().text(m.botWelcome ? '🔇 Ne pas l\'envoyer au /start' : '🔊 L\'envoyer aussi au /start', 'mu:toggle'),
+        });
+      } catch (e) {
+        ctx.reply(e.message === 'not_mp3' ? 'Ce fichier n\'est pas un MP3 valide.' : 'Impossible d\'ajouter ce fichier : ' + esc(e.message));
+      }
+    });
+
+    bot.callbackQuery(/^mu:(toggle|enable|welcome):?(\w*)$/, async (ctx) => {
+      if (!isStaff(ctx.from.id, ctx.chat?.id)) return ctx.answerCallbackQuery({ text: 'Réservé au gérant' });
+      const m = shopDb.data.shop.music;
+      const [, act, id] = ctx.match;
+      if (act === 'toggle') m.botWelcome = !m.botWelcome;
+      if (act === 'enable') m.enabled = !m.enabled;
+      if (act === 'welcome' && m.tracks.some((t) => t.id === id)) { m.welcomeTrack = id; m.enabled = true; }
+      await shopDb.save();
+      await ctx.answerCallbackQuery({ text: act === 'toggle' ? (m.botWelcome ? 'Envoyé au /start' : 'Plus envoyé au /start') : act === 'enable' ? (m.enabled ? 'Musique activée' : 'Musique coupée') : 'Morceau d\'accueil défini ⭐' });
+    });
+
+    bot.callbackQuery(/^st:([\w-]+):(\w+)$/, async (ctx) => {
+      if (!isStaff(ctx.from.id, ctx.chat?.id)) return ctx.answerCallbackQuery({ text: 'Réservé au gérant' });
+      const r = await applyStatus(ctx.match[1], ctx.match[2], ctx.from.id);
+      await ctx.answerCallbackQuery({ text: r.ok ? 'Statut : ' + tr('fr', ctx.match[2]) : 'Impossible (' + r.error + ')' });
+    });
+
+    // Le gérant répond à un message client relayé → on renvoie au client.
+    bot.on('message:text', async (ctx, next) => {
+      const rep = ctx.msg.reply_to_message;
+      const m = rep && /#u(\d+)/.exec(rep.text || '');
+      if (!m || !isStaff(ctx.from.id, ctx.chat.id)) return next();
+      const u = usersDb.data[m[1]];
+      const ok = await send(m[1], `${tr(u?.lang, 'reply')}\n${esc(ctx.msg.text)}`);
+      await ctx.reply(ok ? '↪️ Envoyé au client.' : 'Échec de l\'envoi (le client a peut-être bloqué le bot).');
+    });
+  }
+
+  async function start() {
+    if (!bot || dryRun) return;
+    try {
+      await bot.api.setMyCommands([{ command: 'start', description: 'Ouvrir la boutique' }]);
+      if (webappUrl) await bot.api.setChatMenuButton({ menu_button: { type: 'web_app', text: (shopDb.data.shop.name || 'Shop').slice(0, 16), web_app: { url: webAppUrl() } } });
+    } catch (e) { console.warn('[bot] setup', e.description || e.message); }
+    bot.start({ drop_pending_updates: false, onStart: (i) => console.log(`[bot] @${i.username} en ligne`) });
+  }
+
+  const username = () => { try { return bot ? bot.botInfo.username : ''; } catch { return process.env.BOT_USERNAME || ''; } };
+  return { bot, outbox, testFiles, username, start, notifyNewOrder, applyStatus, forwardContact, notifyReview, addTrackFromTelegram, sendWelcomeAudio, orderText };
+}
+
+module.exports = { createBot };

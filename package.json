@@ -1,0 +1,18 @@
+{
+  "name": "telegram-shop-miniapp",
+  "version": "1.0.0",
+  "description": "Mini-app Telegram de boutique / commande-livraison en marque blanche",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node test/flow.test.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "grammy": "^1.30.0"
+  }
+}

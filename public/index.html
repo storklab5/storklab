@@ -61,8 +61,13 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .tap{transition:transform .18s var(--ease),background .2s,opacity .2s,box-shadow .2s}
 .tap:active{transform:scale(.95)}
 body.hasbg{background:transparent}
-#bgl{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1s ease}
-#bgl.on{opacity:1}
+#bgl{position:fixed;inset:0;z-index:-1;pointer-events:none;background:#060608}
+#bgl img,#bgl video{opacity:0;transition:opacity .9s ease}
+#bgl.on img,#bgl.on video{opacity:1}
+body.splashing #bgl{z-index:999}
+body.hasbg #splash{background:transparent}
+body.hasbg #splash canvas{display:none}
+body.splashing.hasbg #bgl::after{background:linear-gradient(180deg,rgba(6,6,8,.45),rgba(6,6,8,.6) 50%,rgba(6,6,8,.85))}
 #bgl img,#bgl video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #bgl::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(9,9,11,.55),rgba(9,9,11,.78) 45%,rgba(9,9,11,.94))}
 #app{max-width:620px;margin:0 auto;padding:calc(10px + var(--st)) 14px calc(110px + var(--sb));position:relative}
@@ -376,9 +381,6 @@ html[dir=rtl] svg.chev{transform:scaleX(-1)}
 #splash.go canvas{opacity:1}
 #splash .vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 35%,rgba(0,0,0,.75));pointer-events:none}
 #splash .grain{position:absolute;inset:-50%;opacity:.05;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-#splash .bgv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.08);transition:opacity 1.2s,transform 2.4s var(--ease)}
-#splash .bgv.on{opacity:.9;transform:none}
-#splash .bgv-shade{position:absolute;inset:0;background:linear-gradient(transparent 40%,rgba(0,0,0,.85))}
 .sp-c{position:relative;display:flex;flex-direction:column;align-items:center;padding:0 24px;text-align:center;transition:transform .8s var(--ease),filter .8s var(--ease),opacity .6s ease}
 .sp-logo{position:relative;width:108px;height:108px}
 .sp-logo::before{content:'';position:absolute;inset:-40px;border-radius:50%;background:radial-gradient(circle,var(--acc-45),transparent 65%);opacity:0;transform:scale(.6);transition:opacity 1.4s ease,transform 1.8s var(--ease)}
@@ -482,8 +484,6 @@ html[dir=rtl] .xbtn{right:auto;left:12px}
 
 <div id="splash">
   <canvas id="warp"></canvas>
-  <video class="bgv hide" id="spVideo" muted loop playsinline autoplay></video>
-  <div class="bgv-shade hide" id="spShade"></div>
   <div class="vig"></div><div class="grain"></div>
   <div class="sp-c">
     <div class="sp-logo" id="spLogoWrap">
@@ -899,18 +899,28 @@ function derive() {
   document.title = S.menu.shop.name;
   applyBg();
 }
-// Fond d'écran de la boutique : la vidéo de fond si présente, sinon l'image de fond
+// Fond d'écran de la boutique (image, GIF ou vidéo) : la vidéo si présente, sinon l'image.
+// Mémorisé sur l'appareil pour s'afficher dès la première image de l'animation d'entrée.
 function applyBg() {
-  const sh = S.menu.shop, el = $('#bgl'); if (!el) return;
-  const src = sh.video || sh.bgImage || '';
+  const sh = S.menu.shop;
+  LS.set('bg', { v: sh.video || '', i: sh.bgImage || '' });
+  setBg(sh.video || '', sh.bgImage || '');
+}
+function setBg(video, image) {
+  const el = $('#bgl'); if (!el) return;
+  const src = video || image || '';
   if (el.dataset.src === src) return;
   el.dataset.src = src; el.classList.remove('on');
   document.body.classList.toggle('hasbg', !!src);
   if (!src) { el.innerHTML = ''; return; }
-  el.innerHTML = sh.video ? `<video src="${esc(sh.video)}" muted loop playsinline autoplay preload="auto"></video>` : `<img src="${esc(sh.bgImage)}" alt="">`;
+  el.innerHTML = video ? `<video src="${esc(video)}" muted loop playsinline autoplay preload="auto"></video>` : `<img src="${esc(image)}" alt="" decoding="async">`;
   const m = el.firstChild; const show = () => el.classList.add('on');
-  if (sh.video) { m.muted = true; m.addEventListener('loadeddata', show, { once: true }); const pl = m.play(); if (pl && pl.catch) pl.catch(() => {}); if (RM) m.pause(); }
-  else if (m.complete) show(); else m.addEventListener('load', show, { once: true });
+  if (video) {
+    m.muted = true; m.setAttribute('muted', '');
+    if (m.readyState >= 2) show(); else m.addEventListener('loadeddata', show, { once: true });
+    const pl = m.play(); if (pl && pl.catch) pl.catch(() => {}); if (RM) m.pause();
+  } else if (m.complete && m.naturalWidth) show(); else m.addEventListener('load', show, { once: true });
+  m.addEventListener('error', () => { if (el.dataset.src === src) { el.innerHTML = ''; el.dataset.src = ''; document.body.classList.remove('hasbg'); } }, { once: true });
 }
 document.addEventListener('visibilitychange', () => { const v = $('#bgl video'); if (v) { if (document.hidden) v.pause(); else if (!RM) { const pl = v.play(); if (pl && pl.catch) pl.catch(() => {}); } } });
 const saveCart = () => LS.set('cart', S.cart);
@@ -1538,14 +1548,9 @@ const Splash = {
   async run() {
     const sh = S.menu.shop;
     const sp = $('#splash');
-    if (sh.video) {
-      $('#spLogoWrap').classList.add('hide'); $('#spTitle').classList.add('hide');
-      const v = $('#spVideo'); v.src = sh.video; v.classList.remove('hide'); $('#spShade').classList.remove('hide');
-      v.play().catch(() => {}); requestAnimationFrame(() => v.classList.add('on'));
-    } else $('#spLogo').innerHTML = logoHtml(sh);
+    $('#spLogo').innerHTML = logoHtml(sh);
     await sleep(30); sp.classList.add('go');
-    if (!sh.video) { await sleep(RM ? 0 : 650); await this.title($('#spTitle'), sh.name); }
-    else await sleep(RM ? 0 : 900);
+    await sleep(RM ? 0 : 650); await this.title($('#spTitle'), sh.name);
     if (sh.slogan) { $('#spSlogan').textContent = sh.slogan; $('#spSlogan').classList.add('in'); await sleep(RM ? 0 : 350); }
     if (Music.available() && !Music.muted) {
       const b = $('#spEnter'); b.innerHTML = ic('music') + t('enter_shop'); b.classList.add('in');
@@ -1558,9 +1563,9 @@ const Splash = {
   },
   async exit() {
     const sp = $('#splash');
-    sp.classList.add('off');
+    sp.classList.add('off'); document.body.classList.remove('splashing');
     if (!RM) { document.body.classList.add('reveal'); await sleep(750); }
-    cancelAnimationFrame(this.raf); const v = $('#spVideo'); v.pause(); v.removeAttribute('src');
+    cancelAnimationFrame(this.raf);
     sp.remove(); setTimeout(() => document.body.classList.remove('reveal'), 400);
   },
 };
@@ -2125,6 +2130,8 @@ async function boot() {
   }
   const tgLang = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code;
   setLang(LS.get('lang', null) || String(tgLang || navigator.language || 'fr').slice(0, 2));
+  document.body.classList.add('splashing');
+  const bg0 = LS.get('bg', null); if (bg0) setBg(bg0.v || '', bg0.i || '');
   Splash.warp();
 
   let ok = false;

@@ -1038,7 +1038,7 @@ VIEWS.shop = function () {
       ${sh.wordmark ? `<div class="rise" style="--i:1" ${S.admin ? 'data-act="settings" data-sec="identity" data-edit' : ''}>${wordmarkHtml(sh)}</div>` : `<div class="logo rise" style="--i:1" ${S.admin ? 'data-act="settings" data-sec="identity" data-edit' : ''}>${logoHtml(sh)}</div>
       <h1 class="rise" style="--i:2" ${S.admin ? 'data-act="settings" data-sec="identity" data-edit' : ''}>${esc(sh.name)}</h1>`}
       <p class="rise" style="--i:3">${esc(sh.slogan)}</p>
-      <div class="rating rise" style="--i:4" ${S.admin ? 'data-act="settings" data-sec="identity" data-edit' : ''}>${sh.reviewsCount ? `${stars(sh.rating)}<b>${sh.rating.toFixed(1)}</b><span class="mut">· ${t('reviews_n', { n: sh.reviewsCount })}</span>` : `✦ ${t('new_shop')}`}</div>
+      ${sh.reviewsCount ? `<div class="rating rise" style="--i:4" ${S.admin ? 'data-act="settings" data-sec="identity" data-edit' : ''}>${stars(sh.rating)}<b>${sh.rating.toFixed(1)}</b><span class="mut">· ${t('reviews_n', { n: sh.reviewsCount })}</span></div>` : ''}
     </div>
     <div class="sticky">
       <label class="search">${ic('search')}<input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="${esc(t('search'))}" value="${esc(S.q)}"></label>

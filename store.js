@@ -23,6 +23,7 @@ function seedShop() {
       slogan: 'Burgers & street food · livraison',
       logo: '',
       video: '',
+      bgImage: '',
       accent: '#7C5CFF',
       sav: '',
       owner: '',

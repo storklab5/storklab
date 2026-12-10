@@ -60,6 +60,11 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .mut{color:var(--mut)}
 .tap{transition:transform .18s var(--ease),background .2s,opacity .2s,box-shadow .2s}
 .tap:active{transform:scale(.95)}
+body.hasbg{background:transparent}
+#bgl{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1s ease}
+#bgl.on{opacity:1}
+#bgl img,#bgl video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#bgl::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(9,9,11,.55),rgba(9,9,11,.78) 45%,rgba(9,9,11,.94))}
 #app{max-width:620px;margin:0 auto;padding:calc(10px + var(--st)) 14px calc(110px + var(--sb));position:relative}
 body.admin #app{padding-top:calc(64px + var(--st))}
 .view{display:none}
@@ -491,6 +496,7 @@ html[dir=rtl] .xbtn{right:auto;left:12px}
     <button class="btn sp-enter tap" id="spEnter"></button>
   </div>
 </div>
+<div id="bgl" aria-hidden="true"></div>
 <div id="abar" class="hide">
   <div class="ib" style="background:var(--acc);color:var(--acc-ink);border:0"><svg class="i"><use href="#i-pen"/></svg></div>
   <div class="t" id="abarText"></div>
@@ -698,7 +704,7 @@ const Demo = (() => {
   const P = (id, name, cat, price, x = {}) => ({ id, name, cat, price, options: [], desc: '', photo: '', video: '', available: true, createdAt: now - day * 30, ...x });
   const db = {
     shop: {
-      name: 'Maison Brasa', slogan: 'Burgers & street food · livraison', logo: '', video: '', accent: '#7C5CFF', sav: '', owner: '',
+      name: 'Maison Brasa', slogan: 'Burgers & street food · livraison', logo: '', video: '', bgImage: '', accent: '#7C5CFF', sav: '', owner: '',
       hours: { mode: 'open', h24: false, open: '11:00', close: '23:00' },
       delivery: { enabled: true, eta: '25 à 40 min', freeFrom: 30, slots: ['19h – 20h', '20h – 21h', '21h – 22h'] },
       postal: { enabled: true, fee: 6.9 }, welcome: { enabled: true, percent: 10 },
@@ -891,7 +897,22 @@ function derive() {
   S.cart = S.cart.filter((l) => { const p = findP(l.pid); return p && (!p.options.length || p.options[l.opt]); });
   setAccent(S.menu.shop.accent);
   document.title = S.menu.shop.name;
+  applyBg();
 }
+// Fond d'écran de la boutique : la vidéo de fond si présente, sinon l'image de fond
+function applyBg() {
+  const sh = S.menu.shop, el = $('#bgl'); if (!el) return;
+  const src = sh.video || sh.bgImage || '';
+  if (el.dataset.src === src) return;
+  el.dataset.src = src; el.classList.remove('on');
+  document.body.classList.toggle('hasbg', !!src);
+  if (!src) { el.innerHTML = ''; return; }
+  el.innerHTML = sh.video ? `<video src="${esc(sh.video)}" muted loop playsinline autoplay preload="auto"></video>` : `<img src="${esc(sh.bgImage)}" alt="">`;
+  const m = el.firstChild; const show = () => el.classList.add('on');
+  if (sh.video) { m.muted = true; m.addEventListener('loadeddata', show, { once: true }); const pl = m.play(); if (pl && pl.catch) pl.catch(() => {}); if (RM) m.pause(); }
+  else if (m.complete) show(); else m.addEventListener('load', show, { once: true });
+}
+document.addEventListener('visibilitychange', () => { const v = $('#bgl video'); if (v) { if (document.hidden) v.pause(); else if (!RM) { const pl = v.play(); if (pl && pl.catch) pl.catch(() => {}); } } });
 const saveCart = () => LS.set('cart', S.cart);
 const saveInfo = () => LS.set('info', S.info);
 
@@ -1869,7 +1890,8 @@ const Admin = {
     this.showEditor(`${this.head(t('a_settings'), 's-save')}<div class="ed-body aform">
       <p class="mut" style="font-size:13px;margin:0 4px 12px">${t('s_stats', { o: S.astate.stats ? S.astate.stats.orders : 0, u: S.astate.stats ? S.astate.stats.users : 0 })}</p>
       ${sec('identity', 'shop', t('s_identity'), `
-        <div class="two"><div><div class="lbl" style="margin-top:0">${t('s_logo')}</div>${this.up('shop.logo', 'image', sh.logo)}</div><div><div class="lbl" style="margin-top:0">${t('a_video')}</div>${this.up('shop.video', 'video', sh.video)}</div></div>
+        <div class="two"><div><div class="lbl" style="margin-top:0">${t('s_logo')}</div>${this.up('shop.logo', 'image', sh.logo)}</div><div><div class="lbl" style="margin-top:0">${t('s_bgimage')}</div>${this.up('shop.bgImage', 'image', sh.bgImage)}</div></div>
+        <div class="lbl">${t('s_bgvideo_l')}</div>${this.up('shop.video', 'video', sh.video)}
         <p class="mut" style="font-size:12px;margin:6px 0 12px">${t('s_bgvideo')}</p>
         ${this.inp('shop.name', t('s_name'), 'text', 'maxlength="40"')}${this.inp('shop.slogan', t('s_slogan'), 'text', 'maxlength="80"')}
         <div class="lbl">${t('s_accent')}</div>

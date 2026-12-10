@@ -26,6 +26,7 @@ cp .env.example .env
 | `ADMIN_PASSWORD` | mot de passe de l'espace gérant |
 | `OWNER_CHAT_ID` | ID qui reçoit les commandes. Lance le serveur, envoie `/id` au bot, recopie le nombre, redémarre |
 | `ADMIN_IDS` | (optionnel) autres gérants, IDs séparés par des virgules |
+| `CHANNEL_ID` | (optionnel) canal des relances, ex. `@storkindustry` — modifiable dans `/admin` |
 | `PORT` | port HTTP (3000 par défaut) |
 
 ## 4. Lancer / déployer
@@ -49,6 +50,11 @@ Le serveur doit être joignable en HTTPS :
   (stats + changement de statut), ⚙️ Réglages, et édition directe (logo, nom, crayon sur chaque produit, « + Nouveau produit »).
 - **Ajouter un gérant** : il envoie `/admin motdepasse` au bot en privé (le message est effacé), ou ajoute son ID dans `ADMIN_IDS`.
   On le retire depuis `/admin` → 👥 Gérants.
+- **Relances sur un canal** (`/admin` → 📣 Relances canal) : le bot publie des messages sur ton canal
+  (ex. `@storkindustry`). Ajoute d'abord le bot comme **administrateur du canal** avec le droit « Publier des messages ».
+  Pour chaque relance : texte ou photo / vidéo / GIF avec légende (mise en forme conservée), bouton « Commander » vers la boutique,
+  📤 publication immédiate, 👁 aperçu en privé, ⏰ publication automatique chaque jour aux heures choisies (`12:00, 18:30`),
+  ♻️ remplacement de l'ancien post, pause, renommage, suppression. Le canal se change via 📡 Canal (ou `CHANNEL_ID` dans `.env`).
 - **Commandes** : chaque commande arrive dans le chat `OWNER_CHAT_ID` avec les boutons *Prendre en charge / En route / Livrée / Annuler* ; le client est prévenu à chaque étape.
 - **Messages clients** : l'onglet Contact les transfère au gérant ; **réponds** au message dans Telegram pour répondre au client.
 - **Musique** : envoie simplement un **MP3 au bot** depuis le compte gérant → ajouté à la playlist, joué à l'entrée dans la boutique (et envoyé au `/start` si activé). `/music` pour les réglages rapides.

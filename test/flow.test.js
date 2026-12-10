@@ -267,6 +267,67 @@ step('bot /admin : tableau de bord, ouvrir/fermer, stock, commandes', async () =
   assert.equal((await get('me', USER2)).me.isAdmin, false);
 });
 
+step('relances canal : créer, modifier, publier, programmer', async () => {
+  const { shopDb } = require('../store');
+  const cb = (from, data) => update({ callback_query: { id: String(upd), from: { ...from, is_bot: false }, chat_instance: '1', data, message: { message_id: 77, date: 0, chat: { id: from.id, type: 'private' }, text: 'x' } } });
+  const say = (from, extra) => update(msg(from, extra));
+  const R = () => shopDb.data.relances;
+  // Le tableau de bord /admin propose les relances
+  await say(OWNER, { text: '/admin', entities: [{ type: 'bot_command', offset: 0, length: 6 }] });
+  assert.ok(lastTo(999).payload.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'rl:list:'));
+  // Canal
+  await cb(OWNER, 'rl:chan:');
+  await say(OWNER, { text: '@storkindustry' });
+  assert.equal(R().channel, '@storkindustry');
+  // Nouvelle relance avec mise en forme (gras conservé)
+  await cb(OWNER, 'rl:new:');
+  await say(OWNER, { text: '🔥 Ce soir -10 % sur les burgers !', entities: [{ type: 'bold', offset: 3, length: 14 }] });
+  assert.equal(R().messages.length, 1);
+  const m = R().messages[0];
+  assert.equal(m.entities[0].type, 'bold'); assert.equal(m.button.enabled, true);
+  // Un client ne peut ni lister ni publier
+  await cb(USER, `rl:send:${m.id}`);
+  assert.ok(!botApi.outbox.some((x) => x.payload.chat_id === '@storkindustry'));
+  // Publier : message sur le canal + bouton vers la boutique
+  await cb(OWNER, `rl:send:${m.id}`);
+  let post = [...botApi.outbox].reverse().find((x) => x.payload.chat_id === '@storkindustry');
+  assert.equal(post.method, 'sendMessage');
+  assert.equal(post.payload.text, '🔥 Ce soir -10 % sur les burgers !');
+  assert.match(post.payload.reply_markup.inline_keyboard[0][0].url, /^https:\/\/t\.me\/test_bot\?startapp=relance$/);
+  // Modifier : nom, texte du bouton, contenu → photo + légende
+  await cb(OWNER, `rl:name:${m.id}`); await say(OWNER, { text: 'Promo du soir' });
+  await cb(OWNER, `rl:blabel:${m.id}`); await say(OWNER, { text: '🍔 Je commande' });
+  await cb(OWNER, `rl:text:${m.id}`);
+  await say(OWNER, { photo: [{ file_id: 'small', file_unique_id: 'a', width: 90, height: 90 }, { file_id: 'BIG', file_unique_id: 'b', width: 900, height: 900 }], caption: 'Nouveau visuel 😋' });
+  assert.equal(m.name, 'Promo du soir'); assert.equal(m.media.file_id, 'BIG'); assert.equal(m.text, 'Nouveau visuel 😋');
+  // Aperçu dans le chat du gérant
+  await cb(OWNER, `rl:prev:${m.id}`);
+  const prev = lastTo(999); assert.equal(prev.method, 'sendPhoto'); assert.equal(prev.payload.reply_markup.inline_keyboard[0][0].text, '🍔 Je commande');
+  // Remplacer l'ancien post : l'ancien est supprimé avant la nouvelle publication
+  await cb(OWNER, `rl:repl:${m.id}`);
+  const before = botApi.outbox.length;
+  await cb(OWNER, `rl:send:${m.id}`);
+  const after = botApi.outbox.slice(before);
+  assert.ok(after.some((x) => x.method === 'deleteMessage'));
+  assert.ok(after.some((x) => x.method === 'sendPhoto' && x.payload.chat_id === '@storkindustry'));
+  // Programmation : publiée à l'heure, une seule fois par créneau
+  await cb(OWNER, `rl:times:${m.id}`); await say(OWNER, { text: '12h00, 18:30' });
+  assert.deepEqual(m.times, ['12:00', '18:30']);
+  const at = (h, mi) => { const d = new Date(); for (let k = 0; k < 1440; k++) { const x = new Date(d.getTime() + k * 6e4); const p = core.localParts(x); if (p.minutes === h * 60 + mi) return x; } };
+  const t1830 = at(18, 30);
+  assert.equal((await botApi.relanceTick(t1830)).length, 1);
+  assert.equal((await botApi.relanceTick(t1830)).length, 0, 'pas de doublon');
+  assert.equal((await botApi.relanceTick(at(18, 31))).length, 0);
+  // Pause → plus de publication auto
+  await cb(OWNER, `rl:act:${m.id}`); m.lastRun = '';
+  assert.equal((await botApi.relanceTick(t1830)).length, 0);
+  // /annuler, puis suppression avec confirmation
+  await cb(OWNER, `rl:name:${m.id}`); await say(OWNER, { text: '/annuler', entities: [{ type: 'bot_command', offset: 0, length: 8 }] });
+  assert.equal(m.name, 'Promo du soir');
+  await cb(OWNER, `rl:del:${m.id}`); assert.equal(R().messages.length, 1);
+  await cb(OWNER, `rl:delok:${m.id}`); assert.equal(R().messages.length, 0);
+});
+
 step('mini-app gérant : liste des commandes + changement de statut', async () => {
   adminToken = (await post('admin/login', {}, OWNER)).token;
   const r = await get('admin/orders?filter=all', OWNER);

@@ -6,7 +6,7 @@ const path = require('path');
 const { Bot, InlineKeyboard, InputFile } = require('grammy');
 const { shopDb, ordersDb, usersDb, UPLOAD_DIR, uid } = require('./store');
 const { sniff } = require('./uploads');
-const { openStatus, localParts } = require('./core');
+const { openStatus, localParts, TZ } = require('./core');
 
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const eur = (c) => (c / 100).toFixed(2).replace('.', ',') + ' €';
@@ -306,6 +306,7 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
     kb.text(`📦 En cours (${st.open})`, 'ad:orders').text('📜 Dernières', 'ad:last').row();
     kb.text(`🏪 Boutique : ${S.hours.mode === 'auto' ? 'auto' : S.hours.mode === 'open' ? 'ouverte' : 'fermée'} ↻`, 'ad:hours').text('🍔 Stock', 'ad:stock').row();
     kb.text(`🎡 Roue : ${S.wheel.enabled ? 'ON' : 'OFF'}`, 'ad:wheel').text(`🎵 Musique : ${S.music.enabled ? 'ON' : 'OFF'}`, 'ad:music').row();
+    kb.text(`📣 Relances canal (${shopDb.data.relances.messages.length})`, 'rl:list:').row();
     kb.text('👥 Gérants', 'ad:admins').text('🔄 Actualiser', 'ad:home');
     return kb;
   }
@@ -390,6 +391,194 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
     });
   }
 
+  /* ----- Relances : messages publiés sur le canal (ex. @storkindustry), modifiables depuis /admin ----- */
+  const R = () => shopDb.data.relances;
+  const pending = new Map(); // ID gérant → { kind, id, chat, msg } : on attend sa prochaine saisie
+  const shopLink = () => { const u = username(); return u ? `https://t.me/${u}?startapp=relance` : (webappUrl || ''); };
+  const plain = (s, n = 160) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
+
+  async function postRelance(m, chatId) {
+    const link = shopLink();
+    const kb = m.button?.enabled && link ? new InlineKeyboard().url(m.button.label || '🛍 Commander', link) : undefined;
+    const extra = { reply_markup: kb };
+    if (!bot) { console.log(`[bot:off] relance → ${chatId}: ${plain(m.text)}`); return null; }
+    if (m.media) {
+      const fn = { photo: 'sendPhoto', video: 'sendVideo', animation: 'sendAnimation' }[m.media.type] || 'sendPhoto';
+      return bot.api[fn](chatId, m.media.file_id, { caption: m.text || undefined, caption_entities: m.entities?.length ? m.entities : undefined, ...extra });
+    }
+    if (!m.text) throw new Error('Message vide');
+    return bot.api.sendMessage(chatId, m.text, { entities: m.entities?.length ? m.entities : undefined, link_preview_options: { is_disabled: true }, ...extra });
+  }
+  // Publie sur le canal (supprime l'ancien post si demandé). Renvoie { ok, error }.
+  async function publishRelance(m) {
+    const ch = R().channel;
+    if (!ch) return { ok: false, error: 'Aucun canal configuré (📡 Canal).' };
+    try {
+      if (m.replace && m.lastPost && bot) { try { await bot.api.deleteMessage(m.lastPost.chat, m.lastPost.id); } catch {} }
+      const sent = await postRelance(m, ch);
+      m.lastPost = sent ? { chat: sent.chat.id, id: sent.message_id } : null;
+      m.lastSentAt = Date.now(); m.sentCount = (m.sentCount || 0) + 1;
+      await shopDb.save();
+      return { ok: true };
+    } catch (e) {
+      const d = e.description || e.message || '';
+      return { ok: false, error: /not enough rights|need administrator|CHAT_WRITE_FORBIDDEN|not a member|chat not found/i.test(d)
+        ? `Le bot ne peut pas publier sur ${ch}. Ajoute-le comme administrateur du canal avec le droit « Publier des messages ». (${d})` : d };
+    }
+  }
+  // Planificateur : appelé toutes les 30 s ; publie les relances dont l'heure est arrivée (une fois par créneau).
+  async function relanceTick(date = new Date()) {
+    const { day, minutes } = localParts(date);
+    const hhmm = String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+    const done = [];
+    for (const m of R().messages) {
+      if (!m.active || !m.times?.includes(hhmm)) continue;
+      const key = day + ' ' + hhmm;
+      if (m.lastRun === key) continue;
+      m.lastRun = key;
+      const r = await publishRelance(m);
+      done.push({ id: m.id, ...r });
+      if (!r.ok) await send(ownerChatId, `⚠️ Relance « ${esc(m.name)} » non publiée : ${esc(r.error)}`);
+    }
+    if (done.length) await shopDb.save();
+    return done;
+  }
+
+  function listView() {
+    const r = R(); const kb = new InlineKeyboard();
+    const lines = r.messages.map((m, i) => `${i + 1}. ${m.active && m.times.length ? '⏰ ' + m.times.join(', ') : '✋ manuel'} · <b>${esc(m.name)}</b>${m.media ? ' 🖼' : ''}\n    <i>${esc(plain(m.text, 70)) || '(média seul)'}</i>`);
+    r.messages.forEach((m) => kb.text(`${m.active && m.times.length ? '⏰' : '📝'} ${m.name}`.slice(0, 40), `rl:open:${m.id}`).row());
+    kb.text('➕ Nouvelle relance', 'rl:new:').text('📡 Canal', 'rl:chan:').row().text('⬅️ Retour', 'ad:home');
+    return { text: `📣 <b>Relances</b> — canal : <b>${esc(r.channel || 'non défini')}</b>\n\n${lines.join('\n') || 'Aucune relance pour l\'instant. Crée la première avec ➕.'}\n\n<i>Programmées = publiées automatiquement chaque jour aux heures choisies.</i>`, kb };
+  }
+  function msgView(m) {
+    const kb = new InlineKeyboard()
+      .text('📤 Publier maintenant', `rl:send:${m.id}`).text('👁 Aperçu', `rl:prev:${m.id}`).row()
+      .text('✏️ Texte / média', `rl:text:${m.id}`).text('🏷 Nom', `rl:name:${m.id}`).row()
+      .text(`🔘 Bouton : ${m.button.enabled ? 'ON' : 'OFF'}`, `rl:btn:${m.id}`).text('✏️ Texte du bouton', `rl:blabel:${m.id}`).row()
+      .text('⏰ Horaires', `rl:times:${m.id}`).text(`${m.active ? '⏸ Pause' : '▶️ Activer'}`, `rl:act:${m.id}`).row()
+      .text(`♻️ Remplacer l'ancien post : ${m.replace ? 'ON' : 'OFF'}`, `rl:repl:${m.id}`).row()
+      .text('🗑 Supprimer', `rl:del:${m.id}`).text('⬅️ Relances', 'rl:list:');
+    const when = m.times.length ? `tous les jours à ${m.times.join(', ')}${m.active ? '' : ' (en pause)'}` : 'manuelle (bouton 📤)';
+    return {
+      text: [`📝 <b>${esc(m.name)}</b>`, '',
+        `<b>Texte :</b> ${esc(plain(m.text, 300)) || '—'}`,
+        `<b>Média :</b> ${m.media ? { photo: '🖼 photo', video: '🎬 vidéo', animation: '🎞 GIF' }[m.media.type] : '—'}`,
+        `<b>Bouton :</b> ${m.button.enabled ? `« ${esc(m.button.label)} » → boutique` : 'aucun'}`,
+        `<b>Programmation :</b> ${when}`,
+        `<b>Remplacer l'ancien post :</b> ${m.replace ? 'oui' : 'non'}`,
+        `<b>Dernière publication :</b> ${m.lastSentAt ? new Date(m.lastSentAt).toLocaleString('fr-FR', { timeZone: TZ, dateStyle: 'short', timeStyle: 'short' }) : 'jamais'} · ${m.sentCount || 0} envoi(s)`,
+      ].join('\n'), kb,
+    };
+  }
+  const ASK = {
+    new: '✍️ Envoie-moi le <b>message de relance</b> tel qu\'il doit apparaître sur le canal.\nTexte, ou photo / vidéo / GIF avec légende. Le gras, l\'italique, les liens et les emojis sont conservés.',
+    text: '✍️ Envoie le <b>nouveau contenu</b> (texte, ou photo / vidéo / GIF avec légende).',
+    name: '🏷 Envoie le <b>nom</b> de cette relance (pour la retrouver dans la liste).',
+    blabel: '🔘 Envoie le <b>texte du bouton</b> (ex. « 🛍 Commander maintenant »).',
+    times: '⏰ Envoie les <b>heures de publication</b>, ex. <code>12:00, 18:30</code>.\nEnvoie <code>0</code> pour une relance manuelle uniquement.',
+    chan: '📡 Envoie le <b>@nom du canal</b> (ex. <code>@storkindustry</code>), ou <b>transfère-moi un message</b> du canal (utile pour un canal privé).\nLe bot doit être administrateur du canal avec le droit de publier.',
+  };
+
+  async function checkChannel(ch) {
+    if (!bot || dryRun) return '';
+    try {
+      const chat = await bot.api.getChat(ch);
+      const me = await bot.api.getChatMember(chat.id, bot.botInfo.id);
+      const okRights = me.status === 'creator' || (me.status === 'administrator' && me.can_post_messages !== false);
+      return okRights ? `✅ Le bot peut publier sur « ${esc(chat.title || ch)} ».` : `⚠️ Le bot n'est pas administrateur de « ${esc(chat.title || ch)} » avec le droit de publier. Ajoute-le dans les administrateurs du canal.`;
+    } catch (e) { return `⚠️ Canal introuvable ou bot absent : ${esc(e.description || e.message)}`; }
+  }
+
+  if (bot) {
+    bot.callbackQuery(/^rl:(\w+):([\w-]*)$/, async (ctx) => {
+      if (!isStaff(ctx.from.id, ctx.chat?.id)) return ctx.answerCallbackQuery({ text: 'Réservé au gérant' });
+      const [, act, id] = ctx.match;
+      const r = R(); const m = r.messages.find((x) => x.id === id);
+      const show = async (v) => { try { await ctx.editMessageText(v.text, { parse_mode: 'HTML', reply_markup: v.kb }); } catch {} };
+      const ask = async (kind) => {
+        pending.set(String(ctx.from.id), { kind, id, chat: ctx.chat.id, msg: ctx.callbackQuery.message?.message_id });
+        await ctx.answerCallbackQuery();
+        return ctx.reply(ASK[kind] + '\n\n<i>/annuler pour annuler.</i>', { parse_mode: 'HTML' });
+      };
+      if (['open', 'send', 'prev', 'text', 'name', 'btn', 'blabel', 'times', 'act', 'repl', 'del', 'delok'].includes(act) && !m) {
+        await show(listView()); return ctx.answerCallbackQuery({ text: 'Relance introuvable' });
+      }
+      switch (act) {
+        case 'list': await show(listView()); return ctx.answerCallbackQuery();
+        case 'open': await show(msgView(m)); return ctx.answerCallbackQuery();
+        case 'new': case 'text': case 'name': case 'blabel': case 'times': case 'chan': return ask(act);
+        case 'prev': { await ctx.answerCallbackQuery({ text: 'Aperçu envoyé ici 👇' }); try { await postRelance(m, ctx.chat.id); } catch (e) { await ctx.reply('Aperçu impossible : ' + esc(e.description || e.message)); } return; }
+        case 'send': {
+          const res = await publishRelance(m);
+          await ctx.answerCallbackQuery({ text: res.ok ? `Publié sur ${r.channel} ✅` : 'Échec de la publication', show_alert: !res.ok });
+          if (!res.ok) await ctx.reply('❌ ' + esc(res.error), { parse_mode: 'HTML' });
+          return show(msgView(m));
+        }
+        case 'btn': m.button.enabled = !m.button.enabled; break;
+        case 'act': m.active = !m.active; break;
+        case 'repl': m.replace = !m.replace; break;
+        case 'del': await show({ text: `🗑 Supprimer la relance « <b>${esc(m.name)}</b> » ?`, kb: new InlineKeyboard().text('Oui, supprimer', `rl:delok:${m.id}`).text('Non', `rl:open:${m.id}`) }); return ctx.answerCallbackQuery();
+        case 'delok': r.messages = r.messages.filter((x) => x.id !== id); await shopDb.save(); await show(listView()); return ctx.answerCallbackQuery({ text: 'Relance supprimée' });
+        default: return ctx.answerCallbackQuery();
+      }
+      await shopDb.save(); await show(msgView(m)); return ctx.answerCallbackQuery({ text: 'Enregistré ✓' });
+    });
+
+    // Saisie attendue (nouveau texte, nom, horaires, canal…) : prochain message du gérant.
+    bot.on('message', async (ctx, next) => {
+      const p = pending.get(String(ctx.from?.id));
+      if (!p || ctx.chat.id !== p.chat || !isStaff(ctx.from.id, ctx.chat.id)) return next();
+      const msg = ctx.msg; const txt = (msg.text || '').trim();
+      if (/^\/annuler|^\/cancel/i.test(txt)) { pending.delete(String(ctx.from.id)); return ctx.reply('Annulé.'); }
+      if (txt.startsWith('/')) { pending.delete(String(ctx.from.id)); return next(); }
+      const r = R();
+      let m = r.messages.find((x) => x.id === p.id);
+      const content = () => {
+        const media = msg.photo ? { type: 'photo', file_id: msg.photo[msg.photo.length - 1].file_id }
+          : msg.video ? { type: 'video', file_id: msg.video.file_id } : msg.animation ? { type: 'animation', file_id: msg.animation.file_id } : null;
+        const text = media ? msg.caption || '' : msg.text || '';
+        const entities = (media ? msg.caption_entities : msg.entities) || [];
+        if (!media && !text) return null;
+        if (media && text.length > 1024) return 'long';
+        return { media, text, entities };
+      };
+      switch (p.kind) {
+        case 'new': case 'text': {
+          const c = content();
+          if (!c) return ctx.reply('Envoie un texte, ou une photo / vidéo / GIF.');
+          if (c === 'long') return ctx.reply('Légende trop longue (1024 caractères max avec un média).');
+          if (p.kind === 'new') {
+            m = { id: uid(6), name: plain(c.text, 28) || 'Relance ' + (r.messages.length + 1), active: true, times: [], replace: false, button: { enabled: true, label: '🛍 Commander' }, sentCount: 0, ...c };
+            r.messages.push(m);
+          } else Object.assign(m, c);
+          break;
+        }
+        case 'name': if (!txt) return ctx.reply('Envoie un nom.'); m.name = txt.slice(0, 40); break;
+        case 'blabel': if (!txt) return ctx.reply('Envoie un texte.'); m.button.label = txt.slice(0, 40); m.button.enabled = true; break;
+        case 'times': {
+          if (txt === '0') { m.times = []; break; }
+          const t = [...new Set((txt.match(/\b([01]?\d|2[0-3])[:hH]([0-5]\d)\b/g) || []).map((x) => { const [h, mi] = x.split(/[:hH]/); return h.padStart(2, '0') + ':' + mi; }))].sort();
+          if (!t.length) return ctx.reply('Format non reconnu. Exemple : 12:00, 18:30');
+          m.times = t.slice(0, 12); m.active = true; break;
+        }
+        case 'chan': {
+          const fwd = msg.forward_origin?.type === 'channel' ? msg.forward_origin.chat : msg.forward_from_chat;
+          const ch = fwd ? fwd.id : (/^@?[A-Za-z0-9_]{5,32}$/.test(txt) ? '@' + txt.replace(/^@/, '') : /^-100\d+$/.test(txt) ? txt : '');
+          if (!ch) return ctx.reply('Envoie un @nom de canal valide ou transfère un message du canal.');
+          r.channel = ch; pending.delete(String(ctx.from.id)); await shopDb.save();
+          const check = await checkChannel(ch);
+          const v = listView();
+          return ctx.reply(`📡 Canal enregistré : <b>${esc(fwd ? (fwd.title || ch) : ch)}</b>\n${check}\n\n${v.text}`, { parse_mode: 'HTML', reply_markup: v.kb });
+        }
+      }
+      pending.delete(String(ctx.from.id));
+      await shopDb.save();
+      const v = msgView(m);
+      return ctx.reply('✅ Enregistré.\n\n' + v.text, { parse_mode: 'HTML', reply_markup: v.kb });
+    });
+  }
+
   async function start() {
     if (!bot || dryRun) return;
     try {
@@ -405,10 +594,11 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
       if (webappUrl) await bot.api.setChatMenuButton({ menu_button: { type: 'web_app', text: (shopDb.data.shop.name || 'Shop').slice(0, 16), web_app: { url: webAppUrl() } } });
     } catch (e) { console.warn('[bot] setup', e.description || e.message); }
     bot.start({ drop_pending_updates: false, onStart: (i) => console.log(`[bot] @${i.username} en ligne`) });
+    setInterval(() => relanceTick().catch((e) => console.error('[relances]', e.message)), 30000);
   }
 
   const username = () => { try { return bot ? bot.botInfo.username : ''; } catch { return process.env.BOT_USERNAME || ''; } };
-  return { bot, outbox, testFiles, username, stats, start, notifyNewOrder, applyStatus, forwardContact, notifyReview, addTrackFromTelegram, sendWelcomeAudio, orderText };
+  return { bot, outbox, testFiles, username, stats, start, relanceTick, publishRelance, notifyNewOrder, applyStatus, forwardContact, notifyReview, addTrackFromTelegram, sendWelcomeAudio, orderText };
 }
 
 module.exports = { createBot };

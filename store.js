@@ -123,6 +123,9 @@ const usersDb = new JsonFile('users.json', {});
     s.shop[k] = { ...seed.shop[k], ...(s.shop[k] || {}) };
   }
   s.categories ||= []; s.products ||= []; s.zones ||= []; s.reviews ||= [];
+  // Relances publiées sur un canal Telegram (gérées depuis /admin dans le bot)
+  s.relances ||= { channel: process.env.CHANNEL_ID || '', messages: [] };
+  if (!s.relances.channel && process.env.CHANNEL_ID) s.relances.channel = process.env.CHANNEL_ID;
 })();
 
 module.exports = { DATA_DIR, UPLOAD_DIR, shopDb, ordersDb, usersDb, uid, seedShop };

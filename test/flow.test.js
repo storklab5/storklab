@@ -242,6 +242,19 @@ step('contact : relai au gérant puis réponse renvoyée au client', async () =>
   assert.equal((await get('chat')).unread, 1);
   assert.equal((await get('chat')).unread, 0, 'marqué comme lu');
   assert.equal((await get('me')).me.chatUnread, 0);
+  // Le client répond directement dans Telegram à la réponse de la boutique → transmis au gérant + visible dans la mini-app
+  const shopMsg = { message_id: 7, date: 0, chat: { id: 4242, type: 'private' }, from: { id: 1, is_bot: true, first_name: 'TestBot' }, text: note.payload.text.replace(/<[^>]+>/g, '') };
+  await update(msg(USER, { text: 'Super, merci !', reply_to_message: shopMsg }));
+  assert.match(lastTo(999).payload.text, /Message client[\s\S]*#u4242[\s\S]*Super, merci/);
+  assert.match(lastTo(4242).payload.text, /Message transmis à la boutique/);
+  assert.deepEqual((await get('chat?peek=1')).messages.map((m) => m.text).slice(-1), ['Super, merci !']);
+  // Un gérant avec une saisie de relance en cours qui répond à la boutique : pas capturé par la saisie
+  await update({ callback_query: { id: 'q', from: { ...OWNER, is_bot: false }, chat_instance: '1', data: 'rl:chan:x', message: { message_id: 70, date: 0, chat: { id: 999, type: 'private' }, text: 'x' } } });
+  assert.match(lastTo(999).payload.text, /nom du canal|@nom/i, 'saisie du canal demandée');
+  const ownerShopMsg = { ...shopMsg, chat: { id: 999, type: 'private' } };
+  await update(msg(OWNER, { text: 'test côté gérant', reply_to_message: ownerShopMsg }));
+  assert.doesNotMatch(lastTo(999).payload.text, /nom de canal valide/);
+  await update(msg(OWNER, { text: '/annuler', entities: [{ type: 'bot_command', offset: 0, length: 8 }] }));
 });
 
 step('bot /admin : tableau de bord, ouvrir/fermer, stock, commandes', async () => {

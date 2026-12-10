@@ -22,6 +22,13 @@ const DRY = process.env.BOT_DRY_RUN === '1';
 
 const botApi = createBot({ token: BOT_TOKEN, webappUrl: WEBAPP_URL, ownerChatId: OWNER_CHAT_ID, adminIds: String(process.env.ADMIN_IDS || ''), adminPassword: ADMIN_PASSWORD, dryRun: DRY });
 const app = express();
+// Express 4 n'attrape pas les erreurs des routes async : on les renvoie au gestionnaire d'erreurs au lieu de faire planter le serveur.
+for (const m of ['get', 'post']) {
+  const orig = app[m].bind(app);
+  app[m] = (route, ...hs) => (hs.length ? orig(route, ...hs.map((h) => (typeof h === 'function' && h.length < 4 ? (req, res, next) => { try { const r = h(req, res, next); if (r && r.catch) r.catch(next); } catch (e) { next(e); } } : h))) : orig(route));
+}
+process.on('unhandledRejection', (e) => console.error('[serveur] erreur non gérée :', e && (e.stack || e.message || e)));
+process.on('uncaughtException', (e) => console.error('[serveur] exception :', e && (e.stack || e.message || e)));
 app.disable('x-powered-by');
 app.get('/health', (req, res) => res.json({ ok: true }));
 app.set('trust proxy', 1);

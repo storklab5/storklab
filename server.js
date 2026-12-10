@@ -408,6 +408,7 @@ app.use((err, req, res, _next) => {
 
 if (require.main === module) {
   if (!BOT_TOKEN) console.warn('⚠️  BOT_TOKEN manquant : l\'API utilisateur refusera les requêtes (initData non vérifiable). Le front passera en mode DÉMO.');
+  if (!WEBAPP_URL) console.warn('⚠️  WEBAPP_URL manquant : le bot n\'affichera pas le bouton de la mini-app. Mets l\'adresse publique HTTPS (ex. https://xxx.up.railway.app).');
   if (!ADMIN_PASSWORD) console.warn('⚠️  ADMIN_PASSWORD manquant : espace gérant inaccessible.');
   app.listen(PORT, '0.0.0.0', () => console.log(`🛍  Boutique sur http://localhost:${PORT}${WEBAPP_URL ? ' · en ligne : ' + WEBAPP_URL : ''}`));
   botApi.start();

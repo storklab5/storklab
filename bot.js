@@ -200,6 +200,7 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
       const lang = (ctx.from?.language_code || 'fr').slice(0, 2);
       const kb = webappUrl ? new InlineKeyboard().webApp(tr(lang, 'open'), webAppUrl(q)) : undefined;
       await ctx.reply(tr(lang, 'welcome', { s: esc(S.name) }), { parse_mode: 'HTML', reply_markup: kb });
+      if (!webappUrl && isStaff(ctx.from?.id, ctx.chat.id)) await ctx.reply('⚠️ Gérant : aucune adresse de mini-app configurée, le bouton « Ouvrir la boutique » est masqué. Ajoute la variable WEBAPP_URL (ex. https://xxx.up.railway.app) sur ton hébergeur puis redémarre.');
       if (webappUrl) {
         try { await ctx.api.setChatMenuButton({ chat_id: ctx.chat.id, menu_button: { type: 'web_app', text: S.name.slice(0, 16) || 'Shop', web_app: { url: webAppUrl() } } }); } catch {}
       }

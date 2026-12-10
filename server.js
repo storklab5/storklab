@@ -118,6 +118,15 @@ function publicMenu() {
 app.get('/api/menu', (req, res) => res.json({ ok: true, ...publicMenu() }));
 
 app.use('/api', express.json({ limit: '60kb' }));
+// Erreurs d'affichage remontées par la mini-app (visibles dans les logs de l'hébergeur)
+const clientLogHits = new Map();
+app.post('/api/clientlog', (req, res) => {
+  const ip = req.ip || '?'; const now = Date.now(); const h = (clientLogHits.get(ip) || []).filter((t) => now - t < 6e5);
+  if (h.length >= 5) return res.json({ ok: true }); h.push(now); clientLogHits.set(ip, h);
+  const b = req.body || {}; const cut = (x, n) => String(x == null ? '' : x).slice(0, n);
+  console.warn(`[mini-app] ⚠️ ne s'ouvre pas (${cut(b.why, 300)}) · Telegram ${cut(b.tg, 40)} · ${cut(b.ua, 200)}\n   ${(Array.isArray(b.errs) ? b.errs : []).slice(0, 5).map((e) => cut(e, 300)).join('\n   ') || 'aucune erreur JS (réseau lent ou bloqué ?)'}`);
+  res.json({ ok: true });
+});
 
 /* ---------- Utilisateur ---------- */
 function userOrders(uidStr) { return ordersDb.data.filter((o) => o.customer.id === uidStr); }

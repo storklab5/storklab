@@ -9,6 +9,34 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+/* Garde-fou (ES5, chargé en premier) : si l'app ne démarre pas, on affiche une aide et on envoie l'erreur au serveur (logs Railway). */
+(function () {
+  var errs = [], sent = false;
+  function report(why) {
+    if (sent) return; sent = true;
+    try {
+      var x = new XMLHttpRequest(); x.open('POST', '/api/clientlog', true); x.setRequestHeader('content-type', 'application/json');
+      var tg = window.Telegram && window.Telegram.WebApp;
+      x.send(JSON.stringify({ why: why, errs: errs.slice(0, 5), ua: navigator.userAgent, tg: tg ? (tg.version + ' ' + tg.platform) : 'absent', url: location.pathname + location.search }));
+    } catch (e) {}
+  }
+  window.addEventListener('error', function (e) { errs.push(String(e.message || (e.target && e.target.src ? 'chargement impossible : ' + e.target.src : e)) + (e.lineno ? ' @' + e.lineno + ':' + e.colno : '')); }, true);
+  window.addEventListener('unhandledrejection', function (e) { errs.push('promise: ' + String(e.reason && (e.reason.stack || e.reason.message) || e.reason)); });
+  window.__bootFail = report;
+  setTimeout(function () {
+    if (window.__booted) return;
+    report('timeout');
+    var fr = /^fr/i.test(navigator.language || ''), d = document.createElement('div');
+    d.setAttribute('style', 'position:fixed;inset:0;top:0;left:0;right:0;bottom:0;z-index:99999;background:#09090B;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center;font:15px/1.5 -apple-system,Roboto,sans-serif');
+    d.innerHTML = '<div style="font-size:40px;margin-bottom:12px">⚠️</div><b style="font-size:18px">' + (fr ? 'La boutique ne parvient pas à s\'ouvrir' : 'The shop could not open') + '</b>'
+      + '<p style="color:#a1a1aa;max-width:320px">' + (fr ? 'Mets à jour Telegram (et ton téléphone si possible), puis réessaie. Le gérant a été prévenu.' : 'Please update Telegram (and your phone if possible), then try again. The shop owner has been notified.') + '</p>'
+      + '<button onclick="location.reload()" style="margin-top:14px;background:#7C5CFF;color:#fff;border:0;border-radius:14px;padding:13px 26px;font-size:15px;font-weight:600">' + (fr ? 'Réessayer' : 'Try again') + '</button>'
+      + (errs.length ? '<small style="color:#52525b;margin-top:18px;max-width:320px;word-break:break-word">' + String(errs[0]).replace(/</g, '&lt;').slice(0, 160) + '</small>' : '');
+    document.body.appendChild(d);
+  }, 12000);
+})();
+</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="i18n.js"></script>
 <style>
@@ -567,7 +595,8 @@ const tg = window.Telegram && window.Telegram.WebApp;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const ic = (n, c = '') => `<svg class="i ${c}"><use href="#i-${n}"/></svg>`;
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nn = (a, b) => (a === undefined || a === null ? b : a); // équivalent de ?? (compatible vieux téléphones)
+const esc = (s) => String(nn(s, '')).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cents = (e) => Math.round(Number(e || 0) * 100);
@@ -608,8 +637,8 @@ const S = {
 };
 function t(k, v = {}) {
   const L = window.I18N || {};
-  const s = (L[S.lang] && L[S.lang][k]) ?? (L.en && L.en[k]) ?? (L.fr && L.fr[k]) ?? k;
-  return String(s).replace(/\{(\w+)\}/g, (_, x) => (v[x] ?? ''));
+  const s = nn(nn(nn(L[S.lang] && L[S.lang][k], L.en && L.en[k]), L.fr && L.fr[k]), k);
+  return String(s).replace(/\{(\w+)\}/g, (_, x) => nn(v[x], ''));
 }
 const locale = () => (window.LANGS[S.lang] || {}).locale || 'fr-FR';
 const fmt = (c) => { try { return new Intl.NumberFormat(locale(), { style: 'currency', currency: 'EUR' }).format(c / 100); } catch { return (c / 100).toFixed(2) + ' €'; } };
@@ -803,7 +832,7 @@ const Demo = (() => {
 })();
 
 const VIEWS = {};
-const Bus = { h: {}, on(e, f) { (this.h[e] ||= []).push(f); }, emit(e, d) { (this.h[e] || []).forEach((f) => f(d)); } };
+const Bus = { h: {}, on(e, f) { (this.h[e] = this.h[e] || []).push(f); }, emit(e, d) { (this.h[e] || []).forEach((f) => f(d)); } };
 
 /* =====================================================================
    Calculs (miroir du serveur — le serveur recalcule tout de toute façon)
@@ -1416,7 +1445,7 @@ const Music = {
     if (cfg.shuffle) for (let k = l.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [l[k], l[j]] = [l[j], l[k]]; }
     const w = l.findIndex((x) => x.id === cfg.welcomeTrack); if (w > 0) l.unshift(l.splice(w, 1)[0]);
     this.list = l; this.i = Math.max(0, l.findIndex((x) => x.url === prevUrl));
-    this.a.volume = Math.min(1, Math.max(0, cfg.volume ?? 0.6));
+    this.a.volume = Math.min(1, Math.max(0, nn(cfg.volume, 0.6)));
     if (!this.available()) this.stop();
   },
   available() { return !!(this.cfg && this.cfg.enabled && this.list.length); },
@@ -1781,7 +1810,7 @@ const Admin = {
     const media = !url ? ic(kind === 'video' ? 'play' : 'image') : kind === 'video' ? `<video src="${esc(url)}" muted loop autoplay playsinline></video>` : `<img src="${esc(url)}" alt="">`;
     return `<div class="up"><div class="pv">${media}</div><div class="row" style="gap:6px"><button class="btn sm ghost tap" data-act="a-upload" data-kind="${kind}" data-k="${k}">${ic('image')}${t('a_upload')}</button>${url ? `<button class="btn sm danger tap" data-act="a-clear" data-k="${k}">${t('a_remove')}</button>` : ''}</div></div>`;
   },
-  inp(k, label, type = 'text', extra = '') { const v = getP(this.D, k); return `<label class="field"><span>${label}</span><input class="inp" data-k="${k}" data-t="${type === 'number' ? 'num' : 'str'}" type="${type}" value="${esc(v ?? '')}" ${extra}></label>`; },
+  inp(k, label, type = 'text', extra = '') { const v = getP(this.D, k); return `<label class="field"><span>${label}</span><input class="inp" data-k="${k}" data-t="${type === 'number' ? 'num' : 'str'}" type="${type}" value="${esc(nn(v, ''))}" ${extra}></label>`; },
   sw(k, label) { const on = !!getP(this.D, k); return `<div class="swl"><span>${label}</span><button class="sw tap ${on ? 'on' : ''}" data-act="a-toggle" data-k="${k}"></button></div>`; },
 
   /* ----- Produit ----- */
@@ -2090,6 +2119,7 @@ async function boot() {
   const tab0 = qs.get('tab');
   go(VIEWS[tab0] ? tab0 : 'shop');
 
+  window.__booted = true;
   await Splash.run();
   if (!Music.on) armFirstTap();
   $('#nav').classList.remove('away');
@@ -2111,7 +2141,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) loadChat(); });
   window.__shop = { S, api };
 }
-boot();
+boot().catch((e) => { console.error(e); if (window.__bootFail) { window.__booted = false; window.__bootFail('boot: ' + (e && (e.stack || e.message) || e)); } });
 })();
 </script>
 </body>

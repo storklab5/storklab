@@ -230,7 +230,18 @@ step('contact : relai au gérant puis réponse renvoyée au client', async () =>
   const fw = lastTo(999);
   assert.match(fw.payload.text, /#u4242/);
   await update(msg(OWNER, { text: 'Oui, zone Périphérie 🙂', reply_to_message: { message_id: 5, date: 0, chat: { id: 999, type: 'private' }, text: fw.payload.text.replace(/<[^>]+>/g, '') } }));
-  assert.match(lastTo(4242).payload.text, /Oui, zone Périphérie/);
+  const note = lastTo(4242);
+  assert.match(note.payload.text, /Oui, zone Périphérie/);
+  assert.equal(note.payload.reply_markup.inline_keyboard[0][0].web_app.url, 'https://shop.example.com/?tab=contact');
+  assert.match(lastTo(999).payload.text, /Réponse envoyée/);
+  // La réponse est visible dans la mini-app (onglet Contact)
+  assert.equal((await get('me')).me.chatUnread, 1);
+  const peek = await get('chat?peek=1');
+  assert.equal(peek.unread, 1);
+  assert.deepEqual(peek.messages.map((m) => [m.from, m.text]), [['user', 'Vous livrez à Villeurbanne ?'], ['shop', 'Oui, zone Périphérie 🙂']]);
+  assert.equal((await get('chat')).unread, 1);
+  assert.equal((await get('chat')).unread, 0, 'marqué comme lu');
+  assert.equal((await get('me')).me.chatUnread, 0);
 });
 
 step('bot /admin : tableau de bord, ouvrir/fermer, stock, commandes', async () => {

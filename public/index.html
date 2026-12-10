@@ -612,7 +612,7 @@ const logoHtml = (sh) => (sh.logo ? `<img src="${esc(sh.logo)}" alt="">` : gen(s
 const S = {
   demo: false, menu: null, me: null, orders: null, reviewed: [], lang: 'fr', tab: 'shop',
   q: '', sort: 'default', fil: { cat: 'all', max: null, stock: false },
-  cart: LS.get('cart', []), info: LS.get('info', {}), chat: LS.get('chat', []),
+  cart: LS.get('cart', []), info: LS.get('info', {}), chat: [], unread: 0,
   admin: false, token: SS.get('admin'), astate: null, confirm: null,
   top: new Set(), news: new Set(),
 };
@@ -724,7 +724,7 @@ const Demo = (() => {
     id: '0', first_name: 'Alex', last_name: '', username: 'alex_demo', lang: '', favs: ['classic', 'lemonade'], notif: { orders: true, promo: true },
     verified: true, isAdmin: false, credit: 0, reward: null, firstOrder: false, stats: { orders: 14, delivered: 12 }, wheel: { enabled: true, canSpin: true },
   };
-  const reviewed = [];
+  const reviewed = []; const chat = [];
   function menu() {
     const sold = {}; for (const o of orders) if (o.status !== 'cancelled') for (const l of o.lines) sold[l.pid] = (sold[l.pid] || 0) + l.qty;
     const avg = (a) => (a.length ? Math.round((a.reduce((s, r) => s + r.stars, 0) / a.length) * 10) / 10 : 0);
@@ -762,7 +762,12 @@ const Demo = (() => {
         return { ok: true, order: clone(o), me: clone(me) };
       }
       case 'review': { reviewed.push(body.orderId + ':' + body.pid); db.reviews.push({ pid: body.pid, name: me.first_name, stars: body.stars, text: body.text, date: Date.now() }); return { ok: true }; }
-      case 'contact': return { ok: true };
+      case 'contact': {
+        const msg = { id: 'd' + Date.now(), from: 'user', text: body.text, at: Date.now() }; chat.push(msg);
+        setTimeout(() => { chat.push({ id: 'd' + Date.now(), from: 'shop', text: 'Merci pour ton message 🙌 On te répond ici même, dans la mini-app (démo).', at: Date.now() }); loadChat(); }, 3500);
+        return { ok: true, message: msg };
+      }
+      case 'chat': return { ok: true, messages: chat.slice(), unread: 0 };
       case 'captcha/new': return { ok: true, seed: (Math.random() * 2 ** 32) >>> 0 };
       case 'captcha': return { ok: true };
       case 'wheel/spin': {
@@ -877,7 +882,7 @@ const saveInfo = () => LS.set('info', S.info);
 const TABS = [['shop', 'shop'], ['cats', 'grid'], ['cart', 'bag'], ['history', 'clock'], ['contact', 'chat'], ['profile', 'user']];
 function renderNav() {
   const n = cartCount();
-  $('#nav').innerHTML = TABS.map(([id, icon]) => `<button class="tab tap ${S.tab === id ? 'on' : ''}" data-act="tab" data-tab="${id}" id="tab-${id}">${ic(icon)}<span>${t('tab_' + id)}</span>${id === 'cart' && n ? `<span class="cnt" id="cartCnt">${n}</span>` : ''}</button>`).join('');
+  $('#nav').innerHTML = TABS.map(([id, icon]) => `<button class="tab tap ${S.tab === id ? 'on' : ''}" data-act="tab" data-tab="${id}" id="tab-${id}">${ic(icon)}<span>${t('tab_' + id)}</span>${id === 'cart' && n ? `<span class="cnt" id="cartCnt">${n}</span>` : ''}${id === 'contact' && S.unread && S.tab !== 'contact' ? `<span class="cnt bump">${S.unread}</span>` : ''}</button>`).join('');
 }
 function bumpCart() {
   renderNav();
@@ -1230,30 +1235,60 @@ function openRate(oid, pid, name) {
    ===================================================================== */
 VIEWS.contact = function () {
   const sh = S.menu.shop;
-  const av = `<div class="av logo" style="width:32px;height:32px;border-width:1px;box-shadow:none">${logoHtml(sh)}</div>`;
-  const msgs = [{ me: false, text: t('contact_welcome', { name: S.me.first_name || '' }), at: 0 }, ...S.chat];
   $('#v-contact').innerHTML = `<h2 class="ttl rise">${t('tab_contact')}</h2>
     <div class="card shop-head rise" style="--i:1"><div class="logo">${logoHtml(sh)}</div><div class="sp"><b style="display:block;font-weight:600">${esc(sh.name)}</b><small class="mut" style="display:flex;align-items:center;gap:6px"><i class="dot" style="width:6px;height:6px"></i>${t('online')}</small></div></div>
-    <div class="chat" id="chat">${msgs.map((m, i) => `<div class="msg ${m.me ? 'me' : ''} rise" style="--i:${Math.min(i + 2, 10)}">${m.me ? '' : av}<div class="bub">${esc(m.text)}${m.at ? `<small>${fdate(m.at, { hour: '2-digit', minute: '2-digit' })} ${m.me ? (m.ok ? '✓✓' : '✓') : ''}</small>` : ''}</div></div>`).join('')}</div>
+    <div class="chat" id="chat"></div>
     <div class="compose rise" style="--i:4"><textarea class="inp" id="cMsg" rows="1" maxlength="1000" placeholder="${esc(t('contact_ph'))}"></textarea><button class="plus tap" data-act="csend" aria-label="send">${ic('send')}</button></div>
     <div class="card rise" style="--i:5">
       ${sh.sav ? `<button class="line tap" style="width:100%" data-act="tglink" data-u="${esc(sh.sav)}"><span class="ico">${ic('tg')}</span><span class="tx"><b style="font-weight:500">${t('sav')}</b><small>@${esc(sh.sav)}</small></span>${ic('chev', 'chev mut')}</button>` : ''}
       ${sh.owner ? `<button class="line tap" style="width:100%" data-act="tglink" data-u="${esc(sh.owner)}"><span class="ico">${ic('crown')}</span><span class="tx"><b style="font-weight:500">${t('owner')}</b><small>@${esc(sh.owner)}</small></span>${ic('chev', 'chev mut')}</button>` : ''}
       <button class="line tap" style="width:100%" data-act="share"><span class="ico">${ic('share')}</span><span class="tx"><b style="font-weight:500">${t('share')}</b></span>${ic('chev', 'chev mut')}</button>
     </div>`;
+  drawChat(true);
   const ta = $('#cMsg');
   ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; });
+  S.unread = 0; renderNav();
+  loadChat();
 };
+// Conversation : message d'accueil + messages stockés sur le serveur (réponses du gérant incluses)
+function drawChat(anim, newIds = []) {
+  const box = $('#chat'); if (!box) return;
+  const sh = S.menu.shop;
+  const av = `<div class="av logo" style="width:32px;height:32px;border-width:1px;box-shadow:none">${logoHtml(sh)}</div>`;
+  const msgs = [{ from: 'shop', text: t('contact_welcome', { name: S.me.first_name || '' }), at: 0 }, ...S.chat];
+  box.innerHTML = msgs.map((m, i) => {
+    const me = m.from === 'user', cls = anim ? 'rise' : newIds.includes(m.id) ? 'rise' : '';
+    return `<div class="msg ${me ? 'me' : ''} ${cls}" style="--i:${anim ? Math.min(i + 2, 10) : 0}">${me ? '' : av}<div class="bub">${esc(m.text)}${m.at ? `<small>${fdate(m.at, { hour: '2-digit', minute: '2-digit' })} ${me ? (m.pending ? '✓' : '✓✓') : ''}</small>` : ''}</div></div>`;
+  }).join('');
+}
+const scrollChat = () => { const c = $('#cMsg'); if (c) c.scrollIntoView({ block: 'end', behavior: RM ? 'auto' : 'smooth' }); };
+let chatBusy = false;
+async function loadChat() {
+  if (chatBusy) return; chatBusy = true;
+  try {
+    const onTab = S.tab === 'contact';
+    const r = await api('chat' + (onTab ? '' : '?peek=1'));
+    if (!r.ok) return;
+    const known = new Set(S.chat.filter((m) => !m.pending).map((m) => m.id));
+    const fresh = r.messages.filter((m) => !known.has(m.id));
+    const pend = S.chat.filter((m) => m.pending);
+    if (!fresh.length && !(pend.length && r.messages.length)) { if (!onTab) { S.unread = r.unread; renderNav(); } return; }
+    S.chat = r.messages.concat(pend.filter((p) => !r.messages.some((m) => m.from === 'user' && m.text === p.text && Math.abs(m.at - p.at) < 6e4)));
+    if (onTab) {
+      S.unread = 0; drawChat(false, fresh.map((m) => m.id));
+      if (fresh.some((m) => m.from === 'shop')) { hap('success'); scrollChat(); }
+    } else { S.unread = r.unread; renderNav(); }
+  } finally { chatBusy = false; }
+}
 async function sendContact() {
   const ta = $('#cMsg'); const text = ta.value.trim(); if (!text) return;
-  const m = { me: true, text, at: Date.now(), ok: false };
-  S.chat.push(m); S.chat = S.chat.slice(-50); LS.set('chat', S.chat);
-  ta.value = ''; hap('medium');
-  const chat = $('#chat');
-  chat.insertAdjacentHTML('beforeend', `<div class="msg me rise"><div class="bub">${esc(text)}<small>${fdate(m.at, { hour: '2-digit', minute: '2-digit' })} ✓</small></div></div>`);
+  const m = { id: 'tmp' + Date.now(), from: 'user', text, at: Date.now(), pending: true };
+  S.chat.push(m);
+  ta.value = ''; ta.style.height = 'auto'; hap('medium');
+  drawChat(false, [m.id]); scrollChat();
   const r = await api('contact', { text });
-  if (r.ok) { m.ok = true; LS.set('chat', S.chat); const last = chat.lastElementChild.querySelector('small'); if (last) last.textContent = last.textContent.replace('✓', '✓✓'); toast(t('msg_sent')); }
-  else toast(r.error === 'captcha_required' ? t('err_captcha_required') : errMsg(r.error), true);
+  if (r.ok) { if (r.message) Object.assign(m, r.message); delete m.pending; drawChat(false); toast(t('msg_sent')); }
+  else { S.chat = S.chat.filter((x) => x !== m); drawChat(false); ta.value = text; toast(r.error === 'captcha_required' ? t('err_captcha_required') : errMsg(r.error), true); if (r.error === 'captcha_required') Captcha.open(); }
 }
 function openTg(u) {
   const url = 'https://t.me/' + encodeURIComponent(u);
@@ -2082,6 +2117,10 @@ async function boot() {
     if (!LS.get(key, false)) { LS.set(key, true); setTimeout(() => { if (!$('.sheet.on') && !$('#panel.on')) Wheel.open(); }, RM ? 200 : 900); }
   }
   setInterval(refreshMenu, 60000);
+  S.unread = S.me.chatUnread || 0; renderNav();
+  let tick = 0;
+  setInterval(() => { if (document.hidden) return; tick++; if (S.tab === 'contact' || tick % 4 === 0) loadChat(); }, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadChat(); });
   window.__shop = { S, api };
 }
 boot();

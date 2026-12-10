@@ -16,27 +16,27 @@ const T = {
   fr: { new: 'Nouvelle', accepted: 'Prise en charge', enroute: 'En route', delivered: 'Livrée', cancelled: 'Annulée',
     st_accepted: '👨‍🍳 Ta commande #{n} est prise en charge !', st_enroute: '🛵 Ta commande #{n} est en route !',
     st_delivered: '✅ Commande #{n} livrée. Bon appétit ! Tu peux la noter dans l\'Historique.', st_cancelled: '❌ Ta commande #{n} a été annulée. Contacte-nous pour toute question.',
-    confirm: '🧾 Commande #{n} reçue — total {t}. On te tient au courant ici.', open: '🛍 Ouvrir la boutique', welcome: 'Bienvenue chez <b>{s}</b> 👋\nTouche le bouton ci-dessous pour commander.', reply: '💬 Réponse de la boutique :' },
+    confirm: '🧾 Commande #{n} reçue — total {t}. On te tient au courant ici.', open: '🛍 Ouvrir la boutique', welcome: 'Bienvenue chez <b>{s}</b> 👋\nTouche le bouton ci-dessous pour commander.', reply: '💬 Réponse de la boutique :', open_chat: '💬 Voir la conversation' },
   en: { new: 'New', accepted: 'Accepted', enroute: 'On the way', delivered: 'Delivered', cancelled: 'Cancelled',
     st_accepted: '👨‍🍳 Your order #{n} is being prepared!', st_enroute: '🛵 Your order #{n} is on the way!',
     st_delivered: '✅ Order #{n} delivered. Enjoy! You can rate it in History.', st_cancelled: '❌ Your order #{n} was cancelled. Contact us with any question.',
-    confirm: '🧾 Order #{n} received — total {t}. We\'ll keep you posted here.', open: '🛍 Open the shop', welcome: 'Welcome to <b>{s}</b> 👋\nTap the button below to order.', reply: '💬 Reply from the shop:' },
+    confirm: '🧾 Order #{n} received — total {t}. We\'ll keep you posted here.', open: '🛍 Open the shop', welcome: 'Welcome to <b>{s}</b> 👋\nTap the button below to order.', reply: '💬 Reply from the shop:', open_chat: '💬 Open the chat' },
   es: { new: 'Nuevo', accepted: 'En preparación', enroute: 'En camino', delivered: 'Entregado', cancelled: 'Cancelado',
     st_accepted: '👨‍🍳 ¡Tu pedido #{n} está en preparación!', st_enroute: '🛵 ¡Tu pedido #{n} está en camino!',
     st_delivered: '✅ Pedido #{n} entregado. ¡Buen provecho!', st_cancelled: '❌ Tu pedido #{n} ha sido cancelado.',
-    confirm: '🧾 Pedido #{n} recibido — total {t}.', open: '🛍 Abrir la tienda', welcome: 'Bienvenido a <b>{s}</b> 👋\nToca el botón para pedir.', reply: '💬 Respuesta de la tienda:' },
+    confirm: '🧾 Pedido #{n} recibido — total {t}.', open: '🛍 Abrir la tienda', welcome: 'Bienvenido a <b>{s}</b> 👋\nToca el botón para pedir.', reply: '💬 Respuesta de la tienda:', open_chat: '💬 Ver la conversación' },
   de: { new: 'Neu', accepted: 'In Bearbeitung', enroute: 'Unterwegs', delivered: 'Geliefert', cancelled: 'Storniert',
     st_accepted: '👨‍🍳 Deine Bestellung #{n} wird zubereitet!', st_enroute: '🛵 Deine Bestellung #{n} ist unterwegs!',
     st_delivered: '✅ Bestellung #{n} geliefert. Guten Appetit!', st_cancelled: '❌ Deine Bestellung #{n} wurde storniert.',
-    confirm: '🧾 Bestellung #{n} erhalten — Summe {t}.', open: '🛍 Shop öffnen', welcome: 'Willkommen bei <b>{s}</b> 👋\nTippe unten, um zu bestellen.', reply: '💬 Antwort des Shops:' },
+    confirm: '🧾 Bestellung #{n} erhalten — Summe {t}.', open: '🛍 Shop öffnen', welcome: 'Willkommen bei <b>{s}</b> 👋\nTippe unten, um zu bestellen.', reply: '💬 Antwort des Shops:', open_chat: '💬 Unterhaltung öffnen' },
   it: { new: 'Nuovo', accepted: 'In preparazione', enroute: 'In consegna', delivered: 'Consegnato', cancelled: 'Annullato',
     st_accepted: '👨‍🍳 Il tuo ordine #{n} è in preparazione!', st_enroute: '🛵 Il tuo ordine #{n} è in consegna!',
     st_delivered: '✅ Ordine #{n} consegnato. Buon appetito!', st_cancelled: '❌ Il tuo ordine #{n} è stato annullato.',
-    confirm: '🧾 Ordine #{n} ricevuto — totale {t}.', open: '🛍 Apri il negozio', welcome: 'Benvenuto da <b>{s}</b> 👋\nTocca il pulsante per ordinare.', reply: '💬 Risposta del negozio:' },
+    confirm: '🧾 Ordine #{n} ricevuto — totale {t}.', open: '🛍 Apri il negozio', welcome: 'Benvenuto da <b>{s}</b> 👋\nTocca il pulsante per ordinare.', reply: '💬 Risposta del negozio:', open_chat: '💬 Apri la conversazione' },
   ar: { new: 'جديد', accepted: 'قيد التحضير', enroute: 'في الطريق', delivered: 'تم التوصيل', cancelled: 'ملغى',
     st_accepted: '👨‍🍳 طلبك #{n} قيد التحضير!', st_enroute: '🛵 طلبك #{n} في الطريق!',
     st_delivered: '✅ تم توصيل الطلب #{n}. بالهناء!', st_cancelled: '❌ تم إلغاء طلبك #{n}.',
-    confirm: '🧾 تم استلام الطلب #{n} — المجموع {t}.', open: '🛍 افتح المتجر', welcome: 'مرحبًا بك في <b>{s}</b> 👋\nاضغط على الزر للطلب.', reply: '💬 رد المتجر:' },
+    confirm: '🧾 تم استلام الطلب #{n} — المجموع {t}.', open: '🛍 افتح المتجر', welcome: 'مرحبًا بك في <b>{s}</b> 👋\nاضغط على الزر للطلب.', reply: '💬 رد المتجر:', open_chat: '💬 افتح المحادثة' },
 };
 const tr = (lang, k, vars = {}) => String((T[lang] || T.fr)[k] ?? T.fr[k] ?? k).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? '');
 
@@ -133,6 +133,16 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
     const u = usersDb.data[o.customer.id];
     if (!u || u.notif?.orders !== false) await send(o.customer.id, tr(u?.lang, 'st_' + status, { n: o.number }), status === 'delivered' && webappUrl ? { reply_markup: new InlineKeyboard().webApp('⭐ Noter', webAppUrl('?tab=history')) } : {});
     return { ok: true, order: o };
+  }
+
+  /** Ajoute un message à la conversation client ↔ boutique (affichée dans l'onglet Contact). */
+  function pushChat(userId, from, text) {
+    const u = usersDb.data[String(userId)];
+    if (!u) return null;
+    const msg = { id: uid(8), from, text: String(text).slice(0, 2000), at: Date.now() };
+    u.chat = [...(u.chat || []), msg].slice(-100);
+    usersDb.save();
+    return msg;
   }
 
   async function forwardContact(user, text) {
@@ -267,8 +277,12 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
       const m = rep && /#u(\d+)/.exec(rep.text || '');
       if (!m || !isStaff(ctx.from.id, ctx.chat.id)) return next();
       const u = usersDb.data[m[1]];
-      const ok = await send(m[1], `${tr(u?.lang, 'reply')}\n${esc(ctx.msg.text)}`);
-      await ctx.reply(ok ? '↪️ Envoyé au client.' : 'Échec de l\'envoi (le client a peut-être bloqué le bot).');
+      const saved = pushChat(m[1], 'shop', ctx.msg.text);
+      const kb = webappUrl ? new InlineKeyboard().webApp(tr(u?.lang, 'open_chat'), webAppUrl('?tab=contact')) : undefined;
+      const ok = await send(m[1], `${tr(u?.lang, 'reply')}\n${esc(ctx.msg.text)}`, kb ? { reply_markup: kb } : {});
+      await ctx.reply(saved
+        ? `↪️ Réponse envoyée : visible dans la mini-app (onglet Contact)${ok ? ' et en notification Telegram' : ' (notification Telegram impossible : le client a peut-être bloqué le bot)'}.`
+        : (ok ? '↪️ Envoyé au client sur Telegram.' : 'Échec de l\'envoi (client introuvable ou bot bloqué).'));
     });
   }
 
@@ -598,7 +612,7 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
   }
 
   const username = () => { try { return bot ? bot.botInfo.username : ''; } catch { return process.env.BOT_USERNAME || ''; } };
-  return { bot, outbox, testFiles, username, stats, start, relanceTick, publishRelance, notifyNewOrder, applyStatus, forwardContact, notifyReview, addTrackFromTelegram, sendWelcomeAudio, orderText };
+  return { bot, outbox, testFiles, username, stats, pushChat, start, relanceTick, publishRelance, notifyNewOrder, applyStatus, forwardContact, notifyReview, addTrackFromTelegram, sendWelcomeAudio, orderText };
 }
 
 module.exports = { createBot };

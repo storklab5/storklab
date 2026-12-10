@@ -56,7 +56,7 @@ Le serveur doit être joignable en HTTPS :
   📤 publication immédiate, 👁 aperçu en privé, ⏰ publication automatique chaque jour aux heures choisies (`12:00, 18:30`),
   ♻️ remplacement de l'ancien post, pause, renommage, suppression. Le canal se change via 📡 Canal (ou `CHANNEL_ID` dans `.env`).
 - **Commandes** : chaque commande arrive dans le chat `OWNER_CHAT_ID` avec les boutons *Prendre en charge / En route / Livrée / Annuler* ; le client est prévenu à chaque étape.
-- **Messages clients** : l'onglet Contact les transfère au gérant ; **réponds** au message dans Telegram pour répondre au client.
+- **Messages clients** : l'onglet Contact les transfère au gérant ; **réponds** au message dans Telegram : le client reçoit la réponse directement dans la mini-app (onglet Contact, avec badge non lu) + une notif Telegram.
 - **Musique** : envoie simplement un **MP3 au bot** depuis le compte gérant → ajouté à la playlist, joué à l'entrée dans la boutique (et envoyé au `/start` si activé). `/music` pour les réglages rapides.
 - **Roue du jour** : Réglages → Roue des récompenses : libellés, type (remise %, remise €, livraison offerte, crédit, perdu), valeur et % de chance.
 - Autres commandes bot gérant : `/orders` (commandes en cours), `/promo <texte>` (envoi aux clients abonnés), `/music`, `/id`.

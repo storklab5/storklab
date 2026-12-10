@@ -136,7 +136,12 @@ const shot = (p, n) => p.screenshot({ path: path.join(SHOTS, n + '.png') });
     await p.click('#tab-contact'); await p.waitForTimeout(500);
     await p.fill('#cMsg', 'Bonjour, vous avez des sauces à part ?'); await p.click('[data-act="csend"]'); await p.waitForTimeout(800);
     await shot(p, '26-contact');
-    assert.match([...botApi.outbox].reverse().find((m) => String(m.payload.chat_id) === '999').payload.text, /sauces/);
+    const fw = [...botApi.outbox].reverse().find((m) => String(m.payload.chat_id) === '999');
+    assert.match(fw.payload.text, /sauces/);
+    // Le gérant répond dans Telegram → la réponse apparaît dans la mini-app
+    await botApi.bot.handleUpdate({ update_id: 90001, message: { message_id: 901, date: Math.floor(Date.now() / 1000), chat: { id: 999, type: 'private' }, from: { id: 999, is_bot: false, first_name: 'Patron' }, text: 'Oui ! Sauce maison à 1€ 🙂', reply_to_message: { message_id: 5, date: 0, chat: { id: 999, type: 'private' }, text: fw.payload.text.replace(/<[^>]+>/g, '') } } });
+    await p.waitForFunction(() => document.querySelector('#chat').textContent.includes('Sauce maison'), null, { timeout: 9000 });
+    await p.waitForTimeout(600); await shot(p, '26b-contact-reply');
     // Profil + langue arabe (RTL)
     await p.click('#tab-profile'); await p.waitForTimeout(700); await shot(p, '27-profile');
     await p.click('#v-profile [data-act="lang"]'); await p.waitForTimeout(400); await p.click('[data-act="set-lang"][data-v="ar"]'); await p.waitForTimeout(700);

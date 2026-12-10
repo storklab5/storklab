@@ -124,6 +124,7 @@ function meView(u) {
     credit: u.credit || 0, reward: core.activeReward(u),
     firstOrder: !mine.some((o) => o.status !== 'cancelled'),
     stats: { orders: mine.length, delivered: mine.filter((o) => o.status === 'delivered').length },
+    chatUnread: (u.chat || []).filter((m) => m.from === 'shop' && m.at > (u.chatRead || 0)).length,
     wheel: { enabled: !!W.enabled && W.rewards.length >= 2, canSpin: !!W.enabled && u.wheel?.last !== core.today() },
   };
 }
@@ -213,8 +214,19 @@ app.post('/api/contact', auth, verified, async (req, res) => {
   const text = str(req.body?.text, 1000);
   if (!text) return fail(res, 400, 'empty');
   if (limited('contact:' + req.user.id, 5, 6e4)) return fail(res, 429, 'rate_limited');
+  const msg = botApi.pushChat(req.user.id, 'user', text);
+  req.user.chatRead = Date.now();
   await botApi.forwardContact(req.user, text);
-  res.json({ ok: true });
+  res.json({ ok: true, message: msg });
+});
+
+// Conversation client ↔ boutique (les réponses du gérant faites dans Telegram arrivent ici)
+app.get('/api/chat', auth, (req, res) => {
+  const u = req.user;
+  const messages = u.chat || [];
+  const unread = messages.filter((m) => m.from === 'shop' && m.at > (u.chatRead || 0)).length;
+  if (req.query.peek !== '1' && unread) { u.chatRead = Date.now(); usersDb.save(); }
+  res.json({ ok: true, messages, unread });
 });
 
 /* ---------- Roue des récompenses (1 fois par jour) ---------- */

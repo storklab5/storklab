@@ -164,6 +164,14 @@ const shot = (p, n) => p.screenshot({ path: path.join(SHOTS, n + '.png') });
     await a.click('#editor [data-act="ao-filter"][data-v="all"]'); await a.waitForTimeout(600);
     await shot(a, '29-admin-orders');
     assert.ok((await a.textContent('#editor')).includes('#1001'));
+    // Supprimer une commande livrée : 1er appui = confirmation, 2e = suppression
+    const nDel = await a.$$eval('#editor [data-act="ao-delete"]', (x) => x.length);
+    assert.ok(nDel >= 1, 'bouton supprimer sur les commandes terminées');
+    await a.click('#editor [data-act="ao-delete"]'); await a.waitForTimeout(250);
+    assert.match(await a.textContent('#editor [data-act="ao-delete"]'), /Confirmer/);
+    await shot(a, '29b-admin-order-delete');
+    await a.click('#editor [data-act="ao-delete"]'); await a.waitForTimeout(900);
+    assert.equal(await a.$$eval('#editor [data-act="ao-delete"]', (x) => x.length), nDel - 1);
     await a.click('#editor [data-act="ed-close"]'); await a.waitForTimeout(400);
     await a.click('.pc[data-id="veggie"] .edit-pen'); await a.waitForTimeout(700); await shot(a, '31-admin-product');
     await a.fill('#editor [data-k="p.name"]', 'Veggie Crispy XL');

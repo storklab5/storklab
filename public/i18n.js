@@ -241,7 +241,7 @@ Object.assign(window.I18N.fr, {
   s_wheel: 'Roue des récompenses', s_wheel_tip: 'Un tour par client et par jour. Les chances sont en %, le total devrait faire 100 %.', s_add_reward: '+ Ajouter une récompense', s_total: 'Total : {p} %', s_total_bad: 'Total : {p} % — les chances seront recalculées proportionnellement',
   r_none: 'Perdu', r_percent: 'Remise %', r_amount: 'Remise €', r_freeship: 'Livraison offerte', r_credit: 'Crédit €', r_label: 'Texte sur la roue', r_value: 'Valeur', r_chance: 'Chance %',
   a_orders: 'Commandes', a_orders_sub: 'Suivre et faire avancer les commandes', a_all: 'Toutes', a_today_rev: 'Aujourd\'hui · {n} cmd', a_pending: 'En cours', a_revenue: 'Total livré', a_customers: 'Clients',
-  a_no_orders: 'Aucune commande ici.', a_call: 'Appeler', a_next_accepted: '👨‍🍳 Prendre en charge', a_next_enroute: '🛵 En route', a_next_delivered: '✅ Livrée', a_cancel: 'Annuler', a_cancel_confirm: 'Confirmer l\'annulation ?',
+  a_no_orders: 'Aucune commande ici.', a_del_order: 'Supprimer', a_del_order_confirm: 'Confirmer la suppression', a_del_order_done: 'Commande #{n} supprimée (retirée du CA)', a_del_order_active: 'Annule ou livre la commande avant de la supprimer.', a_call: 'Appeler', a_next_accepted: '👨‍🍳 Prendre en charge', a_next_enroute: '🛵 En route', a_next_delivered: '✅ Livrée', a_cancel: 'Annuler', a_cancel_confirm: 'Confirmer l\'annulation ?',
   s_categories: 'Catégories', s_add_cat: '+ Ajouter', s_cat_ph: 'Nouvelle catégorie', s_save_all: 'Enregistrer les réglages', s_stats: '{o} commandes · {u} clients',
 });
 Object.assign(window.I18N.en, {
@@ -256,6 +256,6 @@ Object.assign(window.I18N.en, {
   s_wheel: 'Rewards wheel', s_wheel_tip: 'One spin per customer per day. Chances are in %, the total should be 100%.', s_add_reward: '+ Add a reward', s_total: 'Total: {p}%', s_total_bad: 'Total: {p}% — chances will be scaled proportionally',
   r_none: 'Lose', r_percent: 'Discount %', r_amount: 'Discount €', r_freeship: 'Free delivery', r_credit: 'Credit €', r_label: 'Text on the wheel', r_value: 'Value', r_chance: 'Chance %',
   a_orders: 'Orders', a_orders_sub: 'Track and move orders forward', a_all: 'All', a_today_rev: 'Today · {n} orders', a_pending: 'In progress', a_revenue: 'Delivered total', a_customers: 'Customers',
-  a_no_orders: 'No orders here.', a_call: 'Call', a_next_accepted: '👨‍🍳 Accept', a_next_enroute: '🛵 On the way', a_next_delivered: '✅ Delivered', a_cancel: 'Cancel', a_cancel_confirm: 'Confirm cancel?',
+  a_no_orders: 'No orders here.', a_del_order: 'Delete', a_del_order_confirm: 'Confirm deletion', a_del_order_done: 'Order #{n} deleted (removed from revenue)', a_del_order_active: 'Cancel or deliver the order before deleting it.', a_call: 'Call', a_next_accepted: '👨‍🍳 Accept', a_next_enroute: '🛵 On the way', a_next_delivered: '✅ Delivered', a_cancel: 'Cancel', a_cancel_confirm: 'Confirm cancel?',
   s_categories: 'Categories', s_add_cat: '+ Add', s_cat_ph: 'New category', s_save_all: 'Save settings', s_stats: '{o} orders · {u} customers',
 });

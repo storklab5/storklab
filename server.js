@@ -191,10 +191,12 @@ app.post('/api/order', auth, verified, async (req, res) => {
   if (limited('order:' + u.id, 8, 6e4)) return fail(res, 429, 'rate_limited');
   const db = shopDb.data;
   if (!core.openStatus(db.shop.hours).open) return fail(res, 400, 'closed');
-  const firstOrder = !userOrders(u.id).some((o) => o.status !== 'cancelled');
+  const firstOrder = !u.hasOrdered && !userOrders(u.id).some((o) => o.status !== 'cancelled');
   const calc = core.computeOrder(db, u, req.body, { firstOrder });
   if (!calc.ok) return fail(res, 400, calc.error, calc);
-  const number = ordersDb.data.reduce((m, o) => Math.max(m, o.number), 1000) + 1;
+  // Numéro jamais réutilisé, même si des commandes ont été supprimées
+  const number = Math.max(ordersDb.data.reduce((m, o) => Math.max(m, o.number), 1000), db.lastOrderNumber || 0) + 1;
+  db.lastOrderNumber = number; u.hasOrdered = true;
   const order = {
     id: uid(12), number, status: 'new', createdAt: Date.now(),
     customer: { id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(' ') || 'Client', username: u.username },
@@ -294,6 +296,17 @@ app.get('/api/admin/orders', auth, admin, (req, res) => {
   const all = req.query.filter === 'all';
   const list = ordersDb.data.filter((o) => all || !['delivered', 'cancelled'].includes(o.status)).slice(-150).reverse();
   res.json({ ok: true, orders: list, stats: botApi.stats() });
+});
+// Supprimer une commande terminée (livrée ou annulée) : elle disparaît des stats / du CA et de l'historique
+app.post('/api/admin/order/delete', auth, admin, async (req, res) => {
+  const i = ordersDb.data.findIndex((o) => o.id === String(req.body?.id || ''));
+  if (i < 0) return fail(res, 404, 'not_found');
+  const o = ordersDb.data[i];
+  if (!['delivered', 'cancelled'].includes(o.status)) return fail(res, 400, 'order_active');
+  ordersDb.data.splice(i, 1);
+  await Promise.all([ordersDb.save(), shopDb.save(), usersDb.save()]);
+  console.log(`[admin] commande #${o.number} supprimée par ${req.user.id}`);
+  res.json({ ok: true, number: o.number, stats: botApi.stats() });
 });
 app.post('/api/admin/order/status', auth, admin, async (req, res) => {
   const r = await botApi.applyStatus(String(req.body?.id || ''), String(req.body?.status || ''), req.user.id);

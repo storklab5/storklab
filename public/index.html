@@ -1833,6 +1833,7 @@ const Admin = {
       <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">
         ${o.phone ? `<a class="btn sm ghost tap" href="tel:${esc(String(o.phone).replace(/[^+0-9]/g, ''))}">📞 ${t('a_call')}</a>` : ''}
         ${(NEXT[o.status] || []).map((s2) => `<button class="btn sm tap ${s2 === 'cancelled' ? 'danger' : ''}" data-act="ao-status" data-id="${esc(o.id)}" data-s="${s2}">${s2 === 'cancelled' ? (this.delArm === 'o:' + o.id ? t('a_cancel_confirm') : t('a_cancel')) : t('a_next_' + s2)}</button>`).join('')}
+        ${['delivered', 'cancelled'].includes(o.status) ? `<button class="btn sm tap danger" data-act="ao-delete" data-id="${esc(o.id)}">${ic('trash')}${this.delArm === 'd:' + o.id ? t('a_del_order_confirm') : t('a_del_order')}</button>` : ''}
       </div></div>`;
     this.showEditor(`<div class="ed-head"><button class="ib tap" data-act="ed-close">${ic('back')}</button><h3>${t('a_orders')}</h3><button class="ib tap" data-act="ao-refresh">${ic('clock')}</button></div>
       <div class="ed-body">
@@ -2000,6 +2001,15 @@ const Admin = {
         const r = await api('admin/order/status', { id, status: st });
         if (!r.ok) { toast(errMsg(r.error), true); return this.loadOrders(); }
         hap('success'); toast('#' + r.order.number + ' · ' + t('st_' + st)); S.orders = null;
+        return this.loadOrders();
+      }
+      case 'ao-delete': {
+        const id = el.dataset.id;
+        if (this.delArm !== 'd:' + id) { this.delArm = 'd:' + id; hap('warning'); this.drawOrders(); setTimeout(() => { if (this.delArm === 'd:' + id) { this.delArm = null; if (this.mode === 'orders') this.drawOrders(); } }, 3500); return; }
+        this.delArm = null; el.disabled = true;
+        const r = await api('admin/order/delete', { id });
+        if (!r.ok) { toast(r.error === 'order_active' ? t('a_del_order_active') : errMsg(r.error), true); return this.loadOrders(); }
+        hap('success'); toast(t('a_del_order_done', { n: r.number })); S.orders = null;
         return this.loadOrders();
       }
       case 'p-save': return this.saveProduct();

@@ -396,11 +396,29 @@ step('sauvegarde /backup puis restauration en envoyant le fichier au bot', async
   assert.equal((await get('menu')).shop.name, before);
 });
 
+step('mini-app gérant : supprimer une commande terminée (retirée du CA)', async () => {
+  adminToken = (await post('admin/login', {}, OWNER)).token;
+  const all = (await get('admin/orders?filter=all', OWNER)).orders;
+  const active = all.find((o) => !['delivered', 'cancelled'].includes(o.status));
+  assert.equal((await post('admin/order/delete', { id: active.id }, OWNER)).error, 'order_active');
+  const done = all.find((o) => o.status === 'delivered');
+  const before = botApi.stats();
+  const r = await post('admin/order/delete', { id: done.id }, OWNER);
+  assert.equal(r.ok, true); assert.equal(r.number, done.number);
+  assert.equal(r.stats.orders, before.orders - 1);
+  assert.equal(r.stats.revenue, before.revenue - done.total);
+  assert.ok(!(await get('admin/orders?filter=all', OWNER)).orders.some((o) => o.id === done.id));
+  const { shopDb } = require('../store');
+  assert.ok(shopDb.data.lastOrderNumber >= Math.max(...all.map((o) => o.number)), 'numéros jamais réutilisés');
+  adminToken = '';
+  assert.equal((await post('admin/order/delete', { id: active.id }, USER)).status, 403);
+});
+
 step('fichiers JSON écrits sur disque', async () => {
   await new Promise((r) => setTimeout(r, 100));
   const orders = JSON.parse(fs.readFileSync(path.join(DATA, 'orders.json')));
   const users = JSON.parse(fs.readFileSync(path.join(DATA, 'users.json')));
-  assert.equal(orders.length, 5); assert.ok(users['4242'] && users['5151']);
+  assert.equal(orders.length, 4); assert.ok(users['4242'] && users['5151']);
 });
 
 (async () => {

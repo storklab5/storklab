@@ -2264,6 +2264,8 @@ const Admin = {
         <div class="lbl">${t('s_bgvideo_l')}</div>${this.up('shop.video', 'video', sh.video)}
         <p class="mut" style="font-size:12px;margin:6px 0 12px">${t('s_bgvideo')}</p>
         ${this.inp('shop.name', t('s_name'), 'text', 'maxlength="40"')}${this.inp('shop.slogan', t('s_slogan'), 'text', 'maxlength="80"')}
+        <label class="field"><span>${t('s_startmsg')}</span><textarea class="inp" data-k="shop.startMsg" data-t="str" maxlength="800" placeholder="${esc(t('s_startmsg_ph'))}">${esc(sh.startMsg || '')}</textarea></label>
+        <p class="mut" style="font-size:12px;margin:-4px 0 12px">${t('s_startmsg_h')}</p>
         <div class="lbl">${t('s_intro')}</div>${segHtml('a-intro', [['cinematic', t('s_intro_cine')], ['classic', t('s_intro_classic')]], sh.intro || 'cinematic')}
         <div class="lbl">${t('s_accent')}</div>
         <div class="presets">${presets.map((c) => `<button class="tap ${sh.accent.toUpperCase() === c ? 'on' : ''}" style="background:${c}" data-act="a-set" data-k="shop.accent" data-v="${c}"></button>`).join('')}<input type="color" data-k="shop.accent" data-t="str" value="${esc(sh.accent)}"></div>

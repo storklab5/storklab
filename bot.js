@@ -12,6 +12,15 @@ const { openStatus, localParts, TZ } = require('./core');
 const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const eur = (c) => (c / 100).toFixed(2).replace('.', ',') + ' €';
 
+/* Message du /start : en-tête (nom + slogan), texte (perso ou par défaut), état d'ouverture */
+const WELCOME = {
+  fr: { hi: "Salut {p} 👋 Bienvenue !", pts: ["🛍 Toute la carte, en photos, dans la mini-app", "🛵 Commande en 2 minutes, suivi en direct ici", "🎡 Roue du jour : un cadeau à gagner chaque jour", "💬 Une question ? Écris-nous depuis l'onglet Contact"], open: "🟢 Ouvert maintenant{u}", until: " — jusqu'à {h}", closed: "🔴 Fermé pour le moment{u} — tu peux quand même parcourir la carte", reopen: " · réouverture à {h}", cta: "👇 Touche le bouton pour commander", contact: "💬 Nous contacter" },
+  en: { hi: "Hey {p} 👋 Welcome!", pts: ["🛍 The whole menu, with photos, in the mini-app", "🛵 Order in 2 minutes, live tracking right here", "🎡 Daily wheel: a gift to win every day", "💬 A question? Message us from the Contact tab"], open: "🟢 Open now{u}", until: " — until {h}", closed: "🔴 Closed right now{u} — you can still browse the menu", reopen: " · reopens at {h}", cta: "👇 Tap the button to order", contact: "💬 Contact us" },
+  es: { hi: "Hola {p} 👋 ¡Bienvenido!", pts: ["🛍 Toda la carta, con fotos, en la mini-app", "🛵 Pide en 2 minutos, seguimiento en directo aquí", "🎡 Ruleta del día: un regalo cada día", "💬 ¿Una pregunta? Escríbenos desde la pestaña Contacto"], open: "🟢 Abierto ahora{u}", until: " — hasta las {h}", closed: "🔴 Cerrado por ahora{u} — puedes ver la carta igualmente", reopen: " · reabre a las {h}", cta: "👇 Toca el botón para pedir", contact: "💬 Contactar" },
+  de: { hi: "Hallo {p} 👋 Willkommen!", pts: ["🛍 Die ganze Karte mit Fotos in der Mini-App", "🛵 In 2 Minuten bestellen, Live-Verfolgung hier", "🎡 Glücksrad: jeden Tag ein Geschenk", "💬 Eine Frage? Schreib uns im Tab Kontakt"], open: "🟢 Jetzt geöffnet{u}", until: " — bis {h}", closed: "🔴 Gerade geschlossen{u} — du kannst trotzdem stöbern", reopen: " · öffnet um {h}", cta: "👇 Tippe auf den Button, um zu bestellen", contact: "💬 Kontakt" },
+  it: { hi: "Ciao {p} 👋 Benvenuto!", pts: ["🛍 Tutto il menu, con foto, nella mini-app", "🛵 Ordina in 2 minuti, tracciamento in diretta qui", "🎡 Ruota del giorno: un regalo ogni giorno", "💬 Una domanda? Scrivici dalla scheda Contatto"], open: "🟢 Aperto ora{u}", until: " — fino alle {h}", closed: "🔴 Chiuso al momento{u} — puoi comunque sfogliare il menu", reopen: " · riapre alle {h}", cta: "👇 Tocca il pulsante per ordinare", contact: "💬 Contattaci" },
+  ar: { hi: "أهلاً {p} 👋 مرحبًا بك!", pts: ["🛍 القائمة كاملة بالصور في التطبيق المصغر", "🛵 اطلب في دقيقتين وتابع طلبك هنا", "🎡 عجلة اليوم: هدية كل يوم", "💬 سؤال؟ راسلنا من تبويب التواصل"], open: "🟢 مفتوح الآن{u}", until: " — حتى {h}", closed: "🔴 مغلق حاليًا{u} — يمكنك تصفح القائمة", reopen: " · يفتح في {h}", cta: "👇 اضغط على الزر للطلب", contact: "💬 تواصل معنا" },
+};
 const STATUS = ['new', 'accepted', 'enroute', 'delivered', 'cancelled'];
 const T = {
   fr: { new: 'Nouvelle', accepted: 'Prise en charge', enroute: 'En route', delivered: 'Livrée', cancelled: 'Annulée',
@@ -194,13 +203,27 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
   if (bot) {
     bot.catch((e) => console.error('[bot] error', e.error?.description || e.error?.message || e.message));
 
+    const WL = (lang) => WELCOME[lang] || WELCOME.fr;
+    const welcomeText = (lang, S, from) => {
+      const L = WL(lang), first = esc((from && from.first_name) || '').slice(0, 40);
+      const head = `✨ <b>${esc(S.name)}</b>` + (S.slogan ? `\n<i>${esc(S.slogan)}</i>` : '');
+      const custom = String(S.startMsg || '').trim();
+      const body = custom
+        ? esc(custom).replace(/\{(prenom|prénom|name|boutique|shop)\}/gi, (m, k) => (/^(prenom|prénom|name)$/i.test(k) ? first : esc(S.name)))
+        : [L.hi.replace(' {p}', first ? ' ' + first : ''), '', ...L.pts.filter((x, i) => i !== 2 || (S.wheel && S.wheel.enabled))].join('\n');
+      const st = openStatus(S.hours);
+      const status = st.open ? L.open.replace('{u}', '') + (st.closesAt ? L.until.replace('{h}', st.closesAt) : '')
+        : L.closed.replace('{u}', st.opensAt ? L.reopen.replace('{h}', st.opensAt) : '');
+      return `${head}\n\n${body}\n\n${status}\n\n${L.cta}`;
+    };
     bot.command('start', async (ctx) => {
       const S = shopDb.data.shop;
       const payload = ctx.match || '';
       const q = /^p_[\w-]+$/.test(payload) ? '?p=' + payload.slice(2) : '';
       const lang = (ctx.from?.language_code || 'fr').slice(0, 2);
       const kb = webappUrl ? new InlineKeyboard().webApp(tr(lang, 'open'), webAppUrl(q)) : undefined;
-      await ctx.reply(tr(lang, 'welcome', { s: esc(S.name) }), { parse_mode: 'HTML', reply_markup: kb });
+      if (kb) kb.row().webApp(WL(lang).contact, webAppUrl('?tab=contact'));
+      await ctx.reply(welcomeText(lang, S, ctx.from), { parse_mode: 'HTML', reply_markup: kb, link_preview_options: { is_disabled: true } });
       if (!webappUrl && isStaff(ctx.from?.id, ctx.chat.id)) await ctx.reply('⚠️ Gérant : aucune adresse de mini-app configurée, le bouton « Ouvrir la boutique » est masqué. Ajoute la variable WEBAPP_URL (ex. https://xxx.up.railway.app) sur ton hébergeur puis redémarre.');
       if (webappUrl) {
         try { await ctx.api.setChatMenuButton({ chat_id: ctx.chat.id, menu_button: { type: 'web_app', text: S.name.slice(0, 16) || 'Shop', web_app: { url: webAppUrl() } } }); } catch {}

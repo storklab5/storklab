@@ -221,6 +221,16 @@ step('musique : le gérant envoie un MP3 au bot → ajouté + joué au /start', 
   const sent = botApi.outbox.slice(before);
   const welcome = sent.find((x) => x.method === 'sendMessage');
   assert.equal(welcome.payload.reply_markup.inline_keyboard[0][0].web_app.url, 'https://shop.example.com/?p=smoky');
+  assert.equal(welcome.payload.reply_markup.inline_keyboard[1][0].web_app.url, 'https://shop.example.com/?tab=contact');
+  assert.match(welcome.payload.text, /<b>.+<\/b>[\s\S]*(Bienvenue|Welcome)[\s\S]*(Ouvert|Open|Fermé|Closed)/);
+  if (process.env.SHOW_WELCOME) console.log(welcome.payload.text);
+  // message personnalisé depuis les réglages
+  adminToken = (await post('admin/login', { password: 'secret-pass' }, OWNER)).token;
+  await post('admin/config', { shop: { startMsg: 'Yo {prenom} <3 bienvenue chez {boutique}' } }, OWNER);
+  await update(msg(USER2, { text: '/start', entities: [{ type: 'bot_command', offset: 0, length: 6 }] }));
+  assert.match([...botApi.outbox].reverse().find((m) => m.method === 'sendMessage' && String(m.payload.chat_id) === '5151').payload.text, /Yo .+ &lt;3 bienvenue chez /);
+  await post('admin/config', { shop: { startMsg: '' } }, OWNER);
+  adminToken = '';
   assert.ok(sent.some((x) => x.method === 'setChatMenuButton'));
   assert.ok(sent.some((x) => x.method === 'sendAudio' && String(x.payload.chat_id) === '5151'), 'audio envoyé au /start');
 });

@@ -101,7 +101,7 @@ function publicMenu() {
   return {
     shop: {
       botUsername: botApi.username(),
-      name: S.name, slogan: S.slogan, logo: S.logo, wordmark: S.wordmark || '', video: S.video, bgImage: S.bgImage || '', accent: S.accent, sav: S.sav, owner: S.owner,
+      name: S.name, slogan: S.slogan, logo: S.logo, wordmark: S.wordmark || '', intro: S.intro || 'cinematic', video: S.video, bgImage: S.bgImage || '', accent: S.accent, sav: S.sav, owner: S.owner,
       hours: S.hours, status: core.openStatus(S.hours),
       delivery: S.delivery, postal: S.postal, welcome: S.welcome,
       music: { enabled: S.music.enabled, shuffle: S.music.shuffle, volume: S.music.volume, welcomeTrack: S.music.welcomeTrack || '', tracks: S.music.tracks.map(({ id, name, url }) => ({ id, name, url })) },
@@ -320,6 +320,7 @@ function sanitizeShop(cur, b) {
   if ('slogan' in b) s.slogan = str(b.slogan, 80);
   if ('logo' in b) s.logo = media(b.logo);
   if ('wordmark' in b) s.wordmark = media(b.wordmark);
+  if ('intro' in b) s.intro = b.intro === 'classic' ? 'classic' : 'cinematic';
   if ('video' in b) s.video = media(b.video);
   if ('bgImage' in b) s.bgImage = media(b.bgImage);
   if ('accent' in b) s.accent = hex(b.accent, s.accent);

@@ -79,6 +79,7 @@ Autres hébergeurs : le `Dockerfile` fonctionne sur Fly.io, Render (avec disque 
 - **Commandes** : chaque commande arrive dans le chat `OWNER_CHAT_ID` avec les boutons *Prendre en charge / En route / Livrée / Annuler* ; le client est prévenu à chaque étape.
 - **Messages clients** : l'onglet Contact les transfère au gérant ; **réponds** au message dans Telegram : le client reçoit la réponse directement dans la mini-app (onglet Contact, avec badge non lu) + une notif Telegram.
 - **Musique** : envoie simplement un **MP3 au bot** depuis le compte gérant → ajouté à la playlist, joué à l'entrée dans la boutique (et envoyé au `/start` si activé). `/music` pour les réglages rapides.
+- **Animation d'entrée** : cinématique pixel art (ville sous la neige, cigogne qui passe devant la lune, lettres STORK qui tombent, atterrissage sur le K) ; un tap la passe. Réglages → Identité → Animation d'entrée : 🎬 Cinématique ou Classique (logo / nom de la boutique). Les images sont dans `public/intro/`.
 - **Roue du jour** : Réglages → Roue des récompenses : libellés, type (remise %, remise €, livraison offerte, crédit, perdu), valeur et % de chance.
 - Autres commandes bot gérant : `/orders` (commandes en cours), `/promo <texte>` (envoi aux clients abonnés), `/music`, `/backup` (sauvegarde complète, à renvoyer au bot pour restaurer), `/id`.
 

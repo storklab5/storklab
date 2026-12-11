@@ -90,6 +90,15 @@ step('minimum de zone non atteint', async () => {
   assert.equal(r.error, 'min_not_reached');
 });
 
+step('téléphone facultatif (mais vérifié s\'il est saisi)', async () => {
+  const { shopDb, usersDb } = require('../store');
+  const db = { ...shopDb.data }, u = usersDb.data['4242'];
+  const base = { items: [{ pid: 'smoky', opt: 0, qty: 3 }], mode: 'delivery', zoneId: 'centre', address: '12 rue des Lilas' };
+  const none = core.computeOrder(db, u, base);
+  assert.notEqual(none.error, 'bad_phone', 'commande possible sans téléphone');
+  assert.equal(core.computeOrder(db, u, { ...base, phone: 'abc' }).error, 'bad_phone');
+});
+
 step('produit indisponible refusé', async () => {
   const r = await post('order', { items: [{ pid: 'cookie', opt: 0, qty: 5 }], mode: 'delivery', zoneId: 'centre', phone: '0612345678', address: '12 rue des Lilas' });
   assert.equal(r.error, 'unavailable');
@@ -215,24 +224,42 @@ step('musique : le gérant envoie un MP3 au bot → ajouté + joué au /start', 
   botApi.testFiles.F2 = botApi.testFiles.F1;
   await update(msg(USER, { audio: { file_id: 'F2', file_unique_id: 'u2', duration: 1, title: 'Spam' } }));
   assert.equal((await get('menu')).shop.music.tracks.length, 2);
-  // /start : bouton WebApp + audio d'accueil
-  const before = botApi.outbox.length;
-  await update(msg(USER2, { text: '/start p_smoky', entities: [{ type: 'bot_command', offset: 0, length: 6 }] }));
-  const sent = botApi.outbox.slice(before);
+  // /start : d'abord le choix de la langue, rien d'autre
+  const lg = (from, data) => update({ callback_query: { id: String(upd), from: { ...from, is_bot: false }, chat_instance: '1', data, message: { message_id: 9, date: 0, chat: { id: from.id, type: 'private' }, text: 'x' } } });
+  const start = (from, txt = '/start') => update(msg(from, { text: txt, entities: [{ type: 'bot_command', offset: 0, length: 6 }] }));
+  let before = botApi.outbox.length;
+  await start(USER2, '/start p_smoky');
+  let sent = botApi.outbox.slice(before);
+  assert.equal(sent.filter((x) => String(x.payload.chat_id) === '5151').length, 1, 'seulement le choix de langue');
+  const pick = sent[0].payload.reply_markup.inline_keyboard[0];
+  assert.deepEqual(pick.map((b) => b.callback_data), ['lg:fr:p_smoky', 'lg:en:p_smoky']);
+  // choix « English » → bienvenue en anglais + bouton boutique (produit conservé) + contact + audio
+  before = botApi.outbox.length;
+  await lg(USER2, 'lg:en:p_smoky');
+  sent = botApi.outbox.slice(before);
   const welcome = sent.find((x) => x.method === 'sendMessage');
+  assert.ok(sent.some((x) => x.method === 'deleteMessage'), 'le sélecteur est retiré');
   assert.equal(welcome.payload.reply_markup.inline_keyboard[0][0].web_app.url, 'https://shop.example.com/?p=smoky');
+  assert.equal(welcome.payload.reply_markup.inline_keyboard[0][0].text, '🛍 Open the shop');
   assert.equal(welcome.payload.reply_markup.inline_keyboard[1][0].web_app.url, 'https://shop.example.com/?tab=contact');
-  assert.match(welcome.payload.text, /<b>.+<\/b>[\s\S]*(Bienvenue|Welcome)[\s\S]*(Ouvert|Open|Fermé|Closed)/);
-  if (process.env.SHOW_WELCOME) console.log(welcome.payload.text);
-  // message personnalisé depuis les réglages
-  adminToken = (await post('admin/login', { password: 'secret-pass' }, OWNER)).token;
-  await post('admin/config', { shop: { startMsg: 'Yo {prenom} <3 bienvenue chez {boutique}' } }, OWNER);
-  await update(msg(USER2, { text: '/start', entities: [{ type: 'bot_command', offset: 0, length: 6 }] }));
-  assert.match([...botApi.outbox].reverse().find((m) => m.method === 'sendMessage' && String(m.payload.chat_id) === '5151').payload.text, /Yo .+ &lt;3 bienvenue chez /);
-  await post('admin/config', { shop: { startMsg: '' } }, OWNER);
-  adminToken = '';
+  assert.match(welcome.payload.text, /<b>.+<\/b>[\s\S]*Welcome[\s\S]*(Open|Closed)/);
   assert.ok(sent.some((x) => x.method === 'setChatMenuButton'));
-  assert.ok(sent.some((x) => x.method === 'sendAudio' && String(x.payload.chat_id) === '5151'), 'audio envoyé au /start');
+  assert.ok(sent.some((x) => x.method === 'sendAudio' && String(x.payload.chat_id) === '5151'), 'audio envoyé après le choix');
+  assert.equal((await get('me', USER2)).me.lang, 'en', 'langue mémorisée pour la mini-app');
+  // choix « Français » → bienvenue en français
+  await start(USER2); await lg(USER2, 'lg:fr:');
+  const lastMsg = () => [...botApi.outbox].reverse().find((m) => m.method === 'sendMessage' && String(m.payload.chat_id) === '5151').payload.text;
+  assert.match(lastMsg(), /Salut Bob 👋 Bienvenue/);
+  if (process.env.SHOW_WELCOME) console.log(lastMsg());
+  // messages personnalisés FR / EN depuis les réglages
+  adminToken = (await post('admin/login', { password: 'secret-pass' }, OWNER)).token;
+  await post('admin/config', { shop: { startMsg: 'Yo {prenom} <3 bienvenue chez {boutique}', startMsgEn: 'Hi {prenom}, welcome to {boutique}' } }, OWNER);
+  await start(USER2); await lg(USER2, 'lg:fr:');
+  assert.match(lastMsg(), /Yo Bob &lt;3 bienvenue chez /);
+  await start(USER2); await lg(USER2, 'lg:en:');
+  assert.match(lastMsg(), /Hi Bob, welcome to /);
+  await post('admin/config', { shop: { startMsg: '', startMsgEn: '' } }, OWNER);
+  adminToken = '';
 });
 
 step('contact : relai au gérant puis réponse renvoyée au client', async () => {

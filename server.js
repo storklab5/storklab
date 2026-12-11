@@ -319,6 +319,7 @@ function sanitizeShop(cur, b) {
   if ('name' in b) s.name = str(b.name, 40) || s.name;
   if ('slogan' in b) s.slogan = str(b.slogan, 80);
   if ('startMsg' in b) s.startMsg = String(b.startMsg || '').replace(/\r/g, '').slice(0, 800);
+  if ('startMsgEn' in b) s.startMsgEn = String(b.startMsgEn || '').replace(/\r/g, '').slice(0, 800);
   if ('logo' in b) s.logo = media(b.logo);
   if ('wordmark' in b) s.wordmark = media(b.wordmark);
   if ('intro' in b) s.intro = b.intro === 'classic' ? 'classic' : 'cinematic';

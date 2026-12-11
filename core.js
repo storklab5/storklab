@@ -128,7 +128,7 @@ function computeOrder(db, user, input, { firstOrder = false } = {}) {
   if (mode === 'postal' && !S.postal.enabled) return err('mode_disabled');
 
   const phone = String(input.phone || '').trim();
-  if (!/^[+0-9 ().-]{6,20}$/.test(phone)) return err('bad_phone');
+  if (phone && !/^[+0-9 ().-]{6,20}$/.test(phone)) return err('bad_phone'); // facultatif, mais valide s'il est donné
   const address = String(input.address || '').trim().slice(0, 200);
   if (address.length < 4) return err('bad_address');
   const postcode = String(input.postcode || '').trim().slice(0, 12);

@@ -98,7 +98,7 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
     return [
       `🧾 <b>Commande #${o.number}</b> — ${tr('fr', o.status)}`,
       `👤 ${esc(o.customer.name)}${o.customer.username ? ' (@' + esc(o.customer.username) + ')' : ''} · <code>${o.customer.id}</code>`,
-      `📞 ${esc(o.phone)}`,
+      o.phone ? `📞 ${esc(o.phone)}` : '📞 —',
       where,
       o.note ? `📝 ${esc(o.note)}` : '',
       '',
@@ -207,7 +207,7 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
     const welcomeText = (lang, S, from) => {
       const L = WL(lang), first = esc((from && from.first_name) || '').slice(0, 40);
       const head = `✨ <b>${esc(S.name)}</b>` + (S.slogan ? `\n<i>${esc(S.slogan)}</i>` : '');
-      const custom = String(S.startMsg || '').trim();
+      const custom = String((lang === 'en' ? S.startMsgEn : S.startMsg) || '').trim();
       const body = custom
         ? esc(custom).replace(/\{(prenom|prénom|name|boutique|shop)\}/gi, (m, k) => (/^(prenom|prénom|name)$/i.test(k) ? first : esc(S.name)))
         : [L.hi.replace(' {p}', first ? ' ' + first : ''), '', ...L.pts.filter((x, i) => i !== 2 || (S.wheel && S.wheel.enabled))].join('\n');
@@ -216,19 +216,28 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
         : L.closed.replace('{u}', st.opensAt ? L.reopen.replace('{h}', st.opensAt) : '');
       return `${head}\n\n${body}\n\n${status}\n\n${L.cta}`;
     };
+    // /start : d'abord le choix de la langue (FR / EN), puis le message de bienvenue dans cette langue
     bot.command('start', async (ctx) => {
-      const S = shopDb.data.shop;
-      const payload = ctx.match || '';
-      const q = /^p_[\w-]+$/.test(payload) ? '?p=' + payload.slice(2) : '';
-      const lang = (ctx.from?.language_code || 'fr').slice(0, 2);
-      const kb = webappUrl ? new InlineKeyboard().webApp(tr(lang, 'open'), webAppUrl(q)) : undefined;
-      if (kb) kb.row().webApp(WL(lang).contact, webAppUrl('?tab=contact'));
-      await ctx.reply(welcomeText(lang, S, ctx.from), { parse_mode: 'HTML', reply_markup: kb, link_preview_options: { is_disabled: true } });
+      const payload = /^p_[\w-]{1,48}$/.test(ctx.match || '') ? ctx.match : '';
+      const kb = new InlineKeyboard().text('🇫🇷 Français', `lg:fr:${payload}`).text('🇬🇧 English', `lg:en:${payload}`);
+      await ctx.reply('🌍 <b>Choisis ta langue</b>\n<i>Choose your language</i>', { parse_mode: 'HTML', reply_markup: kb });
       if (!webappUrl && isStaff(ctx.from?.id, ctx.chat.id)) await ctx.reply('⚠️ Gérant : aucune adresse de mini-app configurée, le bouton « Ouvrir la boutique » est masqué. Ajoute la variable WEBAPP_URL (ex. https://xxx.up.railway.app) sur ton hébergeur puis redémarre.');
+    });
+    bot.callbackQuery(/^lg:(fr|en):(p_[\w-]{1,48})?$/, async (ctx) => {
+      const lang = ctx.match[1], payload = ctx.match[2] || '', S = shopDb.data.shop, f = ctx.from, id = String(f.id);
+      await ctx.answerCallbackQuery({ text: lang === 'fr' ? '🇫🇷 Français' : '🇬🇧 English' }).catch(() => {});
+      // langue mémorisée : bot (notifications) + mini-app
+      const u = usersDb.data[id] || (usersDb.data[id] = { id, first_name: f.first_name || '', last_name: f.last_name || '', username: f.username || '', lang: '', favs: [], notif: { orders: true, promo: true }, verified: false, credit: 0, reward: null, wheel: { last: '' }, createdAt: Date.now() });
+      u.lang = lang; await usersDb.save();
+      try { await ctx.deleteMessage(); } catch {}
+      const q = payload ? '?p=' + payload.slice(2) : '';
+      const kb = webappUrl ? new InlineKeyboard().webApp(tr(lang, 'open'), webAppUrl(q)).row().webApp(WL(lang).contact, webAppUrl('?tab=contact')) : undefined;
+      const chatId = ctx.chat?.id || f.id;
+      await ctx.api.sendMessage(chatId, welcomeText(lang, S, f), { parse_mode: 'HTML', reply_markup: kb, link_preview_options: { is_disabled: true } });
       if (webappUrl) {
-        try { await ctx.api.setChatMenuButton({ chat_id: ctx.chat.id, menu_button: { type: 'web_app', text: S.name.slice(0, 16) || 'Shop', web_app: { url: webAppUrl() } } }); } catch {}
+        try { await ctx.api.setChatMenuButton({ chat_id: chatId, menu_button: { type: 'web_app', text: S.name.slice(0, 16) || 'Shop', web_app: { url: webAppUrl() } } }); } catch {}
       }
-      await sendWelcomeAudio(ctx.chat.id);
+      await sendWelcomeAudio(chatId);
     });
 
     bot.command('id', (ctx) => ctx.reply(`Chat ID : <code>${ctx.chat.id}</code>\nTon ID : <code>${ctx.from?.id}</code>`, { parse_mode: 'HTML' }));

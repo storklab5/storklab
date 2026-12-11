@@ -108,6 +108,7 @@ const shot = (p, n) => p.screenshot({ path: path.join(SHOTS, n + '.png') });
     await p.click('[data-act="slot"][data-v="20h – 21h"]');
     await p.click('#orderBtn'); await p.waitForTimeout(400); // adresse manquante → erreur
     assert.ok(await p.$('.inp.err'), 'champs en erreur');
+    assert.ok(await p.$('[data-info="address"].err') && !(await p.$('[data-info="phone"].err')), 'téléphone facultatif');
     await p.fill('[data-info="address"]', '12 rue des Lilas, 3e étage');
     await p.fill('[data-info="phone"]', '06 12 34 56 78');
     await p.fill('[data-info="note"]', 'Digicode 1234');

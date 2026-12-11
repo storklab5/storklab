@@ -1200,7 +1200,7 @@ VIEWS.cart = function () {
       ${field('address', t('address'), t('address_ph'), 'text', 'autocomplete="street-address" maxlength="200"')}
       ${mode === 'postal' ? `<div class="two">${field('postcode', t('postcode'), '75001', 'text', 'inputmode="numeric" autocomplete="postal-code" maxlength="12"')}${field('city', t('city'), '', 'text', 'autocomplete="address-level2" maxlength="60"')}</div>`
         : S.menu.zones.some((z) => z.postcodes && z.postcodes.length) ? field('postcode', t('postcode'), '', 'text', 'inputmode="numeric" maxlength="12"') : ''}
-      ${field('phone', t('phone'), '06 12 34 56 78', 'tel', 'autocomplete="tel" maxlength="20"')}
+      ${field('phone', t('phone') + ' · ' + t('optional'), '06 12 34 56 78', 'tel', 'autocomplete="tel" maxlength="20"')}
       <label class="field"><span>${t('note')}</span><textarea class="inp" data-info="note" maxlength="300" placeholder="${esc(t('note_ph'))}">${esc(S.info.note || '')}</textarea></label>
     </div>
     <div class="sec-t rise" ${n()}>${t('payment')}</div>
@@ -1232,7 +1232,7 @@ async function placeOrder(btn) {
   const bad = [];
   if (mode === 'delivery' && !S.menu.zones.find((z) => z.id === I.zone)) { toast(t('err_bad_zone'), true); return; }
   if (String(I.address || '').trim().length < 4) bad.push('address');
-  if (!/^[+0-9 ().-]{6,20}$/.test(String(I.phone || '').trim())) bad.push('phone');
+  const ph = String(I.phone || '').trim(); if (ph && !/^[+0-9 ().-]{6,20}$/.test(ph)) bad.push('phone'); // facultatif
   if (mode === 'postal') { if (!/^[A-Za-z0-9 -]{3,12}$/.test(String(I.postcode || '').trim())) bad.push('postcode'); if (String(I.city || '').trim().length < 2) bad.push('city'); }
   if (bad.length) {
     bad.forEach((k) => { const el = $(`[data-info="${k}"]`); if (el) { el.classList.remove('err'); void el.offsetWidth; el.classList.add('err'); } });
@@ -2265,6 +2265,7 @@ const Admin = {
         <p class="mut" style="font-size:12px;margin:6px 0 12px">${t('s_bgvideo')}</p>
         ${this.inp('shop.name', t('s_name'), 'text', 'maxlength="40"')}${this.inp('shop.slogan', t('s_slogan'), 'text', 'maxlength="80"')}
         <label class="field"><span>${t('s_startmsg')}</span><textarea class="inp" data-k="shop.startMsg" data-t="str" maxlength="800" placeholder="${esc(t('s_startmsg_ph'))}">${esc(sh.startMsg || '')}</textarea></label>
+        <label class="field"><span>${t('s_startmsg_en')}</span><textarea class="inp" data-k="shop.startMsgEn" data-t="str" maxlength="800" placeholder="${esc(t('s_startmsg_ph'))}">${esc(sh.startMsgEn || '')}</textarea></label>
         <p class="mut" style="font-size:12px;margin:-4px 0 12px">${t('s_startmsg_h')}</p>
         <div class="lbl">${t('s_intro')}</div>${segHtml('a-intro', [['cinematic', t('s_intro_cine')], ['classic', t('s_intro_classic')]], sh.intro || 'cinematic')}
         <div class="lbl">${t('s_accent')}</div>

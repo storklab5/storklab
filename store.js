@@ -128,6 +128,8 @@ function migrate() {
   // Relances publiées sur un canal Telegram (gérées depuis /admin dans le bot)
   s.relances ||= { channel: process.env.CHANNEL_ID || '', messages: [] };
   if (!s.relances.channel && process.env.CHANNEL_ID) s.relances.channel = process.env.CHANNEL_ID;
+  // Le support s'appelle désormais @storkindustrysupport : on corrige l'ancien @staff des messages du /start
+  for (const k of ['startMsg', 'startMsgEn']) if (s.shop[k]) s.shop[k] = s.shop[k].replace(/@staff\b/gi, '@storkindustrysupport');
 }
 migrate();
 

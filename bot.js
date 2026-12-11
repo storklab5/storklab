@@ -204,6 +204,22 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
     bot.catch((e) => console.error('[bot] error', e.error?.description || e.error?.message || e.message));
 
     const WL = (lang) => WELCOME[lang] || WELCOME.fr;
+    // Bienvenue : GIF animé (public/intro/topper.gif) avec le texte en légende ; texte seul si le GIF manque
+    // ou si le texte dépasse la limite des légendes Telegram (1024 caractères visibles).
+    const TOPPER = path.join(__dirname, 'public', 'intro', 'topper.gif');
+    let topperId = '';
+    const sendWelcome = async (api, chatId, text, kb) => {
+      const extra = { parse_mode: 'HTML', reply_markup: kb };
+      const visible = text.replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt|quot);/g, '_').length;
+      if ((topperId || fs.existsSync(TOPPER)) && visible <= 1024) {
+        try {
+          const m = await api.sendAnimation(chatId, topperId || new InputFile(TOPPER, 'bienvenue.gif'), { caption: text, ...extra });
+          if (m && m.animation && m.animation.file_id) topperId = m.animation.file_id; // réutilisé ensuite (pas de ré-upload)
+          return m;
+        } catch (e) { topperId = ''; console.error('[bot] topper', e.description || e.message); }
+      }
+      return api.sendMessage(chatId, text, { ...extra, link_preview_options: { is_disabled: true } });
+    };
     const welcomeText = (lang, S, from) => {
       const L = WL(lang), first = esc((from && from.first_name) || '').slice(0, 40);
       const head = `✨ <b>${esc(S.name)}</b>` + (S.slogan ? `\n<i>${esc(S.slogan)}</i>` : '');
@@ -233,7 +249,7 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
       const q = payload ? '?p=' + payload.slice(2) : '';
       const kb = webappUrl ? new InlineKeyboard().webApp(tr(lang, 'open'), webAppUrl(q)).row().webApp(WL(lang).contact, webAppUrl('?tab=contact')) : undefined;
       const chatId = ctx.chat?.id || f.id;
-      await ctx.api.sendMessage(chatId, welcomeText(lang, S, f), { parse_mode: 'HTML', reply_markup: kb, link_preview_options: { is_disabled: true } });
+      await sendWelcome(ctx.api, chatId, welcomeText(lang, S, f), kb);
       if (webappUrl) {
         try { await ctx.api.setChatMenuButton({ chat_id: chatId, menu_button: { type: 'web_app', text: S.name.slice(0, 16) || 'Shop', web_app: { url: webAppUrl() } } }); } catch {}
       }

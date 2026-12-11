@@ -237,7 +237,9 @@ step('musique : le gérant envoie un MP3 au bot → ajouté + joué au /start', 
   before = botApi.outbox.length;
   await lg(USER2, 'lg:en:p_smoky');
   sent = botApi.outbox.slice(before);
-  const welcome = sent.find((x) => x.method === 'sendMessage');
+  const welcome = sent.find((x) => x.method === 'sendAnimation');
+  assert.ok(welcome && welcome.payload.animation, 'GIF de bienvenue envoyé');
+  welcome.payload.text = welcome.payload.caption;
   assert.ok(sent.some((x) => x.method === 'deleteMessage'), 'le sélecteur est retiré');
   assert.equal(welcome.payload.reply_markup.inline_keyboard[0][0].web_app.url, 'https://shop.example.com/?p=smoky');
   assert.equal(welcome.payload.reply_markup.inline_keyboard[0][0].text, '🛍 Open the shop');
@@ -248,7 +250,7 @@ step('musique : le gérant envoie un MP3 au bot → ajouté + joué au /start', 
   assert.equal((await get('me', USER2)).me.lang, 'en', 'langue mémorisée pour la mini-app');
   // choix « Français » → bienvenue en français
   await start(USER2); await lg(USER2, 'lg:fr:');
-  const lastMsg = () => [...botApi.outbox].reverse().find((m) => m.method === 'sendMessage' && String(m.payload.chat_id) === '5151').payload.text;
+  const lastMsg = () => { const m = [...botApi.outbox].reverse().find((x) => /^send(Message|Animation)$/.test(x.method) && String(x.payload.chat_id) === '5151'); return m.payload.caption || m.payload.text; };
   assert.match(lastMsg(), /Salut Bob 👋 Bienvenue/);
   if (process.env.SHOW_WELCOME) console.log(lastMsg());
   // messages personnalisés FR / EN depuis les réglages
@@ -258,6 +260,9 @@ step('musique : le gérant envoie un MP3 au bot → ajouté + joué au /start', 
   assert.match(lastMsg(), /Yo Bob &lt;3 bienvenue chez /);
   await start(USER2); await lg(USER2, 'lg:en:');
   assert.match(lastMsg(), /Hi Bob, welcome to /);
+  // ancien contact @staff corrigé automatiquement
+  const store = require('../store'); store.shopDb.data.shop.startMsg = 'Support : @staff'; store.migrate();
+  assert.equal(store.shopDb.data.shop.startMsg, 'Support : @storkindustrysupport');
   await post('admin/config', { shop: { startMsg: '', startMsgEn: '' } }, OWNER);
   adminToken = '';
 });

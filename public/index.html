@@ -431,7 +431,7 @@ html[dir=rtl] svg.chev{transform:scaleX(-1)}
 #splash.cine .sp-enter{margin-top:18px;pointer-events:none}
 #splash.cine .sp-enter.in{pointer-events:auto}
 #splash.cine.off{opacity:1}
-#splash.cine.dis{background:transparent}
+#splash.cine.dis,body.hasbg #splash.cine.dis{background:transparent}
 #splash.off .sp-c{transform:scale(1.06);filter:blur(10px);opacity:0}
 body.reveal #app{animation:appIn .9s var(--ease) both}
 @keyframes appIn{from{opacity:0;transform:scale(.97) translateY(14px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
@@ -1556,7 +1556,8 @@ const Cine = {
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     Object.assign(this, { W, H, dpr });
     // cover sur mobile ; en paysage on cadre la scène (bandes latérales fondues) au lieu de zoomer à l'excès
-    const sb = Math.max(Math.min(W, H * 1.1) / 200, H / 432); this.sb = sb;
+    // ×1.015 : léger débord pour que la secousse des impacts ne découvre jamais les bords
+    const sb = Math.max(Math.min(W, H * 1.1) / 200, H / 432) * 1.015; this.sb = sb;
     this.ext = Math.max(0, (W / sb - 200) / 2);
     const vw = W / sb, vh = H / sb;
     const tw = Math.min(176, vw * 0.86, 460 / sb), f = tw / 687; this.f = f; // logo ≤ 460 px à l'écran (Telegram desktop)
@@ -1573,7 +1574,7 @@ const Cine = {
     const push = t > T.land0 ? Math.min(1, (t - T.land0) / 4) : 0; // léger travelling avant à la fin
     const s = this.sb * (1.5 + (1 - 1.5) * e) * (1 + 0.04 * push * (2 - push));
     let cx = 100, cy = 120 + (216 - 120) * e + Math.sin(t * 0.5) * 0.8 + (this.Ly0 - 216) * 0.25 * push;
-    const hw = this.W / (2 * s), hh = this.H / (2 * s);
+    const m = 2.5 / s, hw = this.W / (2 * s) + m, hh = this.H / (2 * s) + m; // marge = amplitude max de la secousse
     cx = hw >= 100 ? 100 : Math.min(200 - hw, Math.max(hw, cx)); cy = hh >= 216 ? 216 : Math.min(432 - hh, Math.max(hh, cy));
     return { s, cx, cy };
   },
@@ -1650,11 +1651,11 @@ const Cine = {
       c.fillRect(M.win[i] - 1, M.win[i + 1] - 1, 3, 3);
     }
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    // Écran plus large que la scène : bords fondus dans le fond
-    const ex0 = W / 2 - cam.cx * s + shx, ex1 = ex0 + 200 * s;
-    if (ex0 > 0.5 || ex1 < W - 0.5) {
+    // Écran plus large que la scène (paysage) : bords fondus dans le fond, fixes (hors secousse)
+    const ex0 = W / 2 - cam.cx * s, ex1 = ex0 + 200 * s;
+    if (this.ext > 0 && (ex0 > 1 || ex1 < W - 1)) {
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const fw = Math.min(110, 30 * s);
+      const fw = Math.min(110, 30 * s, Math.max(12, Math.max(ex0, W - ex1) * 4));
       for (const [a, d] of [[ex0, 1], [ex1, -1]]) {
         const gr = c.createLinearGradient(a, 0, a + d * fw, 0);
         gr.addColorStop(0, '#05060d'); gr.addColorStop(1, 'rgba(5,6,13,0)');

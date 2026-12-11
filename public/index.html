@@ -67,6 +67,9 @@ body.hasbg{background:transparent}
 body.splashing #bgl{z-index:999}
 body.hasbg #splash{background:transparent}
 body.hasbg #splash #warp{display:none}
+/* Intro cinématique attendue : splash opaque tant qu'elle n'a pas démarré (le fond ne doit pas apparaître avant) */
+body.cinewait #splash,body.cinewait.hasbg #splash{background:#05060d}
+body.cinewait #splash>*:not(#cine){visibility:hidden}
 body.splashing.hasbg #bgl::after{background:linear-gradient(180deg,rgba(6,6,8,.45),rgba(6,6,8,.6) 50%,rgba(6,6,8,.85))}
 #bgl img,#bgl video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #bgl::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(9,9,11,.55),rgba(9,9,11,.78) 45%,rgba(9,9,11,.94))}
@@ -1897,9 +1900,9 @@ const Splash = {
     const cine = sh.intro !== 'classic' && !RM && await Promise.race([Cine.load(), sleep(2500).then(() => false)]);
     if (cine) {
       this.cine = true; cancelAnimationFrame(this.raf);
-      sp.classList.add('cine', 'go');
+      sp.classList.add('cine', 'go'); document.body.classList.remove('cinewait');
       await Cine.start();
-    } else if (sh.wordmark) {
+    } else if ((document.body.classList.remove('cinewait'), sh.wordmark)) {
       $('#spLogoWrap').classList.add('hide'); $('#spTitle').classList.add('hide');
       $('#spLogoWrap').insertAdjacentHTML('afterend', wordmarkHtml(sh, 'sp-wm'));
       const img = $('.sp-wm img'); await Promise.race([img.decode ? img.decode().catch(() => {}) : null, sleep(1500)]);
@@ -2505,7 +2508,7 @@ async function boot() {
   setLang(LS.get('lang', null) || String(tgLang || navigator.language || 'fr').slice(0, 2));
   document.body.classList.add('splashing');
   const bg0 = LS.get('bg', null); if (bg0) setBg(bg0.v || '', bg0.i || '');
-  if (LS.get('intro', 'cinematic') !== 'classic' && !RM) Cine.load();
+  if (LS.get('intro', 'cinematic') !== 'classic' && !RM) { document.body.classList.add('cinewait'); Cine.load(); }
   Splash.warp();
 
   let ok = false;

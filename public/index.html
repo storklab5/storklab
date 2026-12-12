@@ -371,16 +371,14 @@ html[dir=rtl] svg.chev{transform:scaleX(-1)}
 .ucard .av .gen{font-size:26px}
 .ucard b{font-size:18px;font-weight:600;display:block}
 .ucard small{color:var(--mut);display:block;font-size:13px}
-.rankc{margin-top:12px;padding:18px;border-radius:22px;color:#fff;position:relative;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.4)}
-.rankc::before{content:'';position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent,rgba(255,255,255,.18),transparent 30%);animation:spin 7s linear infinite}
-.rankc>*{position:relative}
-@keyframes spin{to{transform:rotate(360deg)}}
-.rankc .rt{display:flex;align-items:center;gap:14px}
-.rankc .medal{width:62px;height:62px;flex:none;filter:drop-shadow(0 6px 12px rgba(0,0,0,.35))}
-.rankc small{opacity:.85;font-size:13px}
-.rankc b{font-size:24px;font-weight:800;display:block;letter-spacing:-.3px}
-.rankc .prog{background:rgba(0,0,0,.25);height:8px;border-radius:4px;margin:14px 0 8px}
-.rankc .prog i{background:#fff;box-shadow:0 0 14px rgba(255,255,255,.7)}
+.rankc{margin-top:10px;padding:12px 14px}
+.rankc .rt{display:flex;align-items:center;gap:10px}
+.rankc .medal{width:30px;height:30px;flex:none}
+.rankc small{font-size:12px;color:var(--mut)}
+.rankc b{display:block;font-size:15px;font-weight:700;color:var(--r1);filter:brightness(1.25);line-height:1.2}
+.rankc .rn{flex:none;white-space:nowrap}
+.rankc .prog{background:rgba(255,255,255,.07);height:4px;border-radius:2px;margin:10px 0 6px}
+.rankc .prog i{background:linear-gradient(90deg,var(--r2),var(--r1));box-shadow:none}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
 .stats div{padding:12px 6px;text-align:center;border-radius:16px}
 .stats b{display:block;font-size:20px;font-weight:700}
@@ -1466,8 +1464,8 @@ VIEWS.profile = function () {
   const sw = (k, on) => `<button class="sw tap ${on ? 'on' : ''}" data-act="notif" data-k="${k}" aria-pressed="${on}"></button>`;
   $('#v-profile').innerHTML = `<h2 class="ttl rise" ${n()}>${t('tab_profile')}</h2>
     <div class="card ucard rise" ${n()}><div class="av">${gen(name)}</div><div class="sp" style="min-width:0"><b>${esc(name)}</b>${me.username ? `<small>@${esc(me.username)}</small>` : ''}<small>${t('tg_id')} · ${esc(me.id)}</small></div></div>
-    <div class="rankc rise" ${n(`background:linear-gradient(135deg,${R.g[0]},${R.g[1]})`)}>
-      <div class="rt">${medal(R)}<div><small>${t('rank_label')}</small><b>${t('rank_' + R.id)}</b><small>${t('delivered_n', { n: d })}</small></div></div>
+    <div class="card rankc rise" ${n(`--r1:${R.g[0]};--r2:${R.g[1]}`)}>
+      <div class="rt">${medal(R)}<div class="sp" style="min-width:0"><small>${t('rank_label')}</small><b>${t('rank_' + R.id)}</b></div><small class="rn">${t('delivered_n', { n: d })}</small></div>
       <div class="prog"><i style="width:${pct}%"></i></div>
       <small>${N ? t('rank_next', { n: N.min - d, r: t('rank_' + N.id) }) : t('rank_max')}</small>
     </div>

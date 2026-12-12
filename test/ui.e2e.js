@@ -44,7 +44,7 @@ const shot = (p, n) => p.screenshot({ path: path.join(SHOTS, n + '.png') });
     /* ---- Mode démo (hors Telegram) ---- */
     const d = await page(browser, base, null);
     await d.waitForTimeout(900); await shot(d, '00-splash');
-    await d.waitForSelector('#splash', { state: 'detached', timeout: 8000 });
+    await d.click('#spEnter.in', { timeout: 15000 }); await d.waitForSelector('#splash', { state: 'detached', timeout: 8000 });
     await d.waitForTimeout(1200);
     assert.ok(await d.isVisible('.demo'), 'bandeau démo');
     if (await d.isVisible('#wheelModal.on')) { await shot(d, '01-demo-wheel'); await d.click('#wheelModal .xbtn'); }
@@ -60,7 +60,7 @@ const shot = (p, n) => p.screenshot({ path: path.join(SHOTS, n + '.png') });
     const p = await page(browser, base, U);
     let seed = null;
     p.on('response', async (r) => { if (r.url().endsWith('/api/captcha/new')) seed = (await r.json()).seed; });
-    await p.waitForSelector('#splash', { state: 'detached', timeout: 8000 });
+    await p.click('#spEnter.in', { timeout: 15000 }); await p.waitForSelector('#splash', { state: 'detached', timeout: 8000 });
     await p.waitForSelector('#capModal.on'); await p.waitForTimeout(600);
     await shot(p, '10-captcha');
     // Résolution du puzzle : on glisse la poignée jusqu'à la position cible
@@ -156,7 +156,7 @@ const shot = (p, n) => p.screenshot({ path: path.join(SHOTS, n + '.png') });
     const O = { id: 999, first_name: 'Patron', username: 'patron', language_code: 'fr' };
     const { usersDb } = require('../store'); usersDb.data['999'] = { ...(usersDb.data['999'] || {}), id: '999', verified: true, favs: [], notif: {}, wheel: { last: core.today() } };
     const a = await page(browser, base, O, '?admin=1');
-    await a.waitForSelector('#splash', { state: 'detached', timeout: 8000 });
+    await a.click('#spEnter.in', { timeout: 15000 }); await a.waitForSelector('#splash', { state: 'detached', timeout: 8000 });
     // Gérant reconnu par son ID Telegram : entrée directe, sans mot de passe
     await a.waitForSelector('body.admin'); await a.waitForTimeout(900);
     await shot(a, '30-admin-shop');

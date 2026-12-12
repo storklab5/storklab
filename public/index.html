@@ -186,7 +186,7 @@ body.admin .sticky{top:calc(60px + var(--st))}
 .edit-pen svg{width:16px;height:16px}
 
 /* ---------- Nav ---------- */
-nav#nav{position:fixed;z-index:50;left:50%;transform:translateX(-50%);bottom:calc(10px + var(--sb));width:calc(100% - 20px);max-width:600px;display:grid;grid-template-columns:repeat(6,1fr);gap:2px;padding:6px;border-radius:24px;background:rgba(18,18,21,.72);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid var(--bd2);box-shadow:0 16px 40px rgba(0,0,0,.5);transition:transform .45s var(--ease),opacity .3s}
+nav#nav{position:fixed;z-index:50;left:50%;transform:translateX(-50%);bottom:calc(10px + var(--sb));width:calc(100% - 20px);max-width:600px;display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:6px;border-radius:24px;background:rgba(18,18,21,.72);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid var(--bd2);box-shadow:0 16px 40px rgba(0,0,0,.5);transition:transform .45s var(--ease),opacity .3s}
 nav#nav.away{transform:translate(-50%,140%);opacity:0}
 .tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:54px;border-radius:18px;color:var(--mut);font-size:10px;font-weight:500;transition:color .25s,background .3s var(--ease)}
 .tab svg{width:22px;height:22px;transition:transform .35s var(--ease)}
@@ -1018,7 +1018,7 @@ const saveInfo = () => LS.set('info', S.info);
 /* =====================================================================
    Navigation
    ===================================================================== */
-const TABS = [['shop', 'shop'], ['cats', 'grid'], ['cart', 'bag'], ['history', 'clock'], ['contact', 'chat'], ['profile', 'user']];
+const TABS = [['shop', 'shop'], ['cart', 'bag'], ['history', 'clock'], ['contact', 'chat'], ['profile', 'user']];
 function renderNav() {
   const n = cartCount();
   $('#nav').innerHTML = TABS.map(([id, icon]) => `<button class="tab tap ${S.tab === id ? 'on' : ''}" data-act="tab" data-tab="${id}" id="tab-${id}">${ic(icon)}<span>${t('tab_' + id)}</span>${id === 'cart' && n ? `<span class="cnt" id="cartCnt">${n}</span>` : ''}${id === 'contact' && S.unread && S.tab !== 'contact' ? `<span class="cnt bump">${S.unread}</span>` : ''}</button>`).join('');

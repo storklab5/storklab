@@ -508,6 +508,59 @@ html[dir=rtl] .xbtn{right:auto;left:12px}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
   .rise{filter:none}
 }
+
+/* ===== Compact : interface plus fine dans Telegram (moins « grosse », rien ne se chevauche) ===== */
+html{font-size:14px}
+#app{padding:calc(8px + var(--st)) 12px calc(88px + var(--sb))}
+.top{gap:6px;margin-bottom:0}
+.status{height:30px;padding:0 10px;gap:6px;border-radius:10px;font-size:12px;flex:0 1 auto}
+.top .ib{width:34px;height:34px;border-radius:11px;flex:none}
+.top .ib svg{width:17px;height:17px}
+.lang-btn{height:34px;padding:0 8px;border-radius:11px;font-size:12px;flex:none}
+@media (max-width:380px){.lang-btn span{display:none}}
+.hero{padding:6px 0 2px}
+.wm{width:min(60vw,250px)}
+.hero h1{font-size:23px;margin-top:8px}
+.hero p{font-size:13px;margin-top:2px}
+.sticky{gap:6px;padding:6px 0}
+.search{height:40px;padding:0 12px;border-radius:13px}
+.search input{font-size:14px}
+.sticky .ib{width:40px;height:40px;border-radius:13px}
+.chip{height:32px;padding:0 12px;border-radius:10px;font-size:13px}
+.grid{gap:10px}
+.pc .bd{padding:8px 9px 9px;gap:3px}
+.pc h3{font-size:14px;min-height:34px}
+.pc .ph .gen{font-size:42px}
+.sec-t{font-size:12px;margin:16px 4px 8px}
+.btn{height:44px;border-radius:14px;font-size:15px}
+.btn.sm{height:34px;border-radius:11px;font-size:13px}
+.inp{min-height:42px;padding:10px 12px;border-radius:12px;font-size:14px}
+.field{gap:5px;margin-bottom:8px}
+.opt{min-height:44px;padding:0 12px;gap:10px}
+.qty button{width:34px;height:34px}
+.qty b{min-width:28px;font-size:15px}
+.sheet h3{font-size:18px;margin-bottom:12px}
+.panel .media{aspect-ratio:1/0.72}
+.pbody{padding:0 16px calc(88px + var(--sb))}
+.pbody h2{font-size:22px;margin:8px 0 4px}
+.pbody .big-price{font-size:21px}
+nav#nav{bottom:calc(8px + var(--sb));width:calc(100% - 16px);padding:5px;border-radius:20px}
+.tab{height:46px;gap:2px;border-radius:15px;font-size:9.5px}
+.tab svg{width:20px;height:20px}
+.modal{padding:14px}
+.modal .mbox{padding:16px}
+.xbtn{z-index:5}
+.wheel-wrap{width:min(250px,64vw);margin:8px auto 12px}
+.wheel-res{min-height:44px;font-size:16px}
+.wheel-entry{padding:12px}
+.wheel-entry .ico{width:38px;height:38px;border-radius:12px}
+/* Bouton musique bien visible : pilule couleur d'accent (lecture) ou contour lumineux qui pulse (coupée) */
+.mus-btn{flex:none;height:34px;padding:0 11px 0 9px;border-radius:11px;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.02em;position:relative}
+.mus-btn svg{width:16px;height:16px}
+.mus-btn.on{background:var(--acc);color:var(--acc-ink);box-shadow:0 0 0 1px rgba(255,255,255,.12) inset,0 6px 18px var(--acc-45)}
+.mus-btn.off{background:var(--acc-15);color:#fff;border:1px solid var(--acc-45);animation:musPulse 2.2s ease-in-out infinite}
+.mus-btn .eq{height:14px}
+@keyframes musPulse{0%,100%{box-shadow:0 0 0 0 var(--acc-45)}50%{box-shadow:0 0 0 5px transparent,0 0 14px var(--acc-45)}}
 </style>
 </head>
 <body>
@@ -1042,7 +1095,7 @@ function topBar() {
   return `<div class="top rise">
     <div class="status"><i class="dot ${st.open ? '' : 'off'}"></i><span>${esc(statusText())}</span></div><div class="sp"></div>
     ${S.me.wheel && S.me.wheel.enabled ? `<button class="ib tap" data-act="wheel" aria-label="wheel">${ic('gift')}${S.me.wheel.canSpin ? '<i class="gift-dot"></i>' : ''}</button>` : ''}
-    ${Music.available() ? `<button class="ib tap" data-act="music" aria-label="music" id="musicBtn">${Music.btnHtml()}</button>` : ''}
+    ${Music.available() ? `<button class="mus-btn tap ${Music.playing() ? 'on' : 'off'}" data-act="music" aria-label="music" id="musicBtn">${Music.btnHtml()}</button>` : ''}
     ${S.me.isAdmin && !S.admin ? `<button class="ib tap" data-act="admin-enter" aria-label="admin">${ic('gear')}</button>` : ''}
     <button class="lang-btn tap" data-act="lang">${L.flag}<span>${S.lang.toUpperCase()}</span></button>
   </div>`;
@@ -1527,8 +1580,9 @@ const Music = {
   stop() { this.on = false; this.a && this.a.pause(); this.ui(); },
   toggle() { this.muted = !this.muted; LS.set('mute', this.muted); this.muted ? this.stop() : this.play(); hap('light'); },
   bg(hidden) { if (!this.a) return; if (hidden) { this.wasPlaying = !this.a.paused; this.a.pause(); } else if (this.wasPlaying && this.on && !this.muted) this.a.play().catch(() => {}); },
-  btnHtml() { const playing = this.a && !this.a.paused; return this.muted ? ic('mute') : playing ? `<span class="eq play"><i></i><i></i><i></i><i></i></span>` : ic('sound'); },
-  ui() { const b = $('#musicBtn'); if (b) b.innerHTML = this.btnHtml(); },
+  playing() { return !!(this.a && !this.a.paused); },
+  btnHtml() { return (this.muted ? ic('mute') : this.playing() ? `<span class="eq play"><i></i><i></i><i></i><i></i></span>` : ic('sound')) + `<span>${t(this.playing() ? 'mus_on' : 'mus_off')}</span>`; },
+  ui() { const b = $('#musicBtn'); if (!b) return; b.innerHTML = this.btnHtml(); b.classList.toggle('on', this.playing()); b.classList.toggle('off', !this.playing()); },
 };
 // La musique démarre au premier tap (exigence des navigateurs)
 function armFirstTap() {

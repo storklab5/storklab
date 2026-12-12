@@ -112,7 +112,7 @@ const shot = (p, n) => p.screenshot({ path: path.join(SHOTS, n + '.png') });
     await p.fill('[data-info="address"]', '12 rue des Lilas, 3e étage');
     await p.fill('[data-info="phone"]', '06 12 34 56 78');
     await p.fill('[data-info="note"]', 'Digicode 1234');
-    await p.click('[data-act="pay"][data-v="card"]'); await p.waitForTimeout(300);
+    assert.equal(await p.$('[data-act="pay"][data-v="card"]'), null, 'paiement par carte retiré');
     await shot(p, '20-cart'); await p.evaluate(() => window.scrollTo(0, 99999)); await p.waitForTimeout(300); await shot(p, '21-cart-bottom');
     await p.click('#orderBtn'); await p.waitForSelector('.confirm'); await p.waitForTimeout(900);
     await shot(p, '22-confirm');

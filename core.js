@@ -134,7 +134,7 @@ function computeOrder(db, user, input, { firstOrder = false } = {}) {
   const postcode = String(input.postcode || '').trim().slice(0, 12);
   const city = String(input.city || '').trim().slice(0, 60);
   const note = String(input.note || '').trim().slice(0, 300);
-  const payment = input.payment === 'card' ? 'card' : 'cash';
+  const payment = 'cash'; // paiement en espèces uniquement (la carte n'est plus proposée)
 
   let fee = 0, zone = null, slot = null;
   if (mode === 'delivery') {

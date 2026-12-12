@@ -1255,7 +1255,7 @@ VIEWS.cart = function () {
       <label class="field"><span>${t('note')}</span><textarea class="inp" data-info="note" maxlength="300" placeholder="${esc(t('note_ph'))}">${esc(S.info.note || '')}</textarea></label>
     </div>
     <div class="sec-t rise" ${n()}>${t('payment')}</div>
-    <div class="rise" ${n()}>${segHtml('pay', [['cash', t('pay_cash'), 'cash'], ['card', t('pay_card'), 'card']], S.info.payment === 'card' ? 'card' : 'cash')}</div>
+    <div class="rise" ${n()}>${segHtml('pay', [['cash', t('pay_cash'), 'cash']], 'cash')}</div>
     ${activeReward() || (S.me.credit > 0) ? `<div class="reward-pill rise" ${n()}>${ic('gift')}<span>${activeReward() ? t('active_reward', { l: esc(activeReward().label) }) : ''}${activeReward() && S.me.credit > 0 ? ' · ' : ''}${S.me.credit > 0 ? t('credit_balance', { c: fmt(cents(S.me.credit)) }) : ''}</span></div>` : ''}
     <div class="sec-t rise" ${n()}>${t('summary')}</div>
     <div class="card box sum rise" ${n()} id="sum"></div>

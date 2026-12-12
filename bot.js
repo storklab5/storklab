@@ -247,7 +247,7 @@ function createBot({ token, webappUrl, ownerChatId, adminIds = '', adminPassword
       u.lang = lang; await usersDb.save();
       try { await ctx.deleteMessage(); } catch {}
       const q = payload ? '?p=' + payload.slice(2) : '';
-      const kb = webappUrl ? new InlineKeyboard().webApp(tr(lang, 'open'), webAppUrl(q)).row().webApp(WL(lang).contact, webAppUrl('?tab=contact')) : undefined;
+      const kb = webappUrl ? new InlineKeyboard().webApp(tr(lang, 'open'), webAppUrl(q)) : undefined;
       const chatId = ctx.chat?.id || f.id;
       await sendWelcome(ctx.api, chatId, welcomeText(lang, S, f), kb);
       if (webappUrl) {

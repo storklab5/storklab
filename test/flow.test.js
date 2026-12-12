@@ -113,6 +113,7 @@ step('commande : prix recalculés côté serveur + remise de bienvenue', async (
   });
   assert.equal(r.ok, true, JSON.stringify(r));
   order = r.order;
+  assert.equal(order.payment, 'cash', 'carte refusée : espèces uniquement');
   assert.equal(order.subtotal, 1850); // 14 + 4,50
   assert.equal(order.fee, 250);
   assert.equal(order.welcome, 185); // 10 %
@@ -243,7 +244,7 @@ step('musique : le gérant envoie un MP3 au bot → ajouté + joué au /start', 
   assert.ok(sent.some((x) => x.method === 'deleteMessage'), 'le sélecteur est retiré');
   assert.equal(welcome.payload.reply_markup.inline_keyboard[0][0].web_app.url, 'https://shop.example.com/?p=smoky');
   assert.equal(welcome.payload.reply_markup.inline_keyboard[0][0].text, '🛍 Open the shop');
-  assert.equal(welcome.payload.reply_markup.inline_keyboard[1][0].web_app.url, 'https://shop.example.com/?tab=contact');
+  assert.equal(welcome.payload.reply_markup.inline_keyboard.length, 1, 'un seul bouton : la boutique');
   assert.match(welcome.payload.text, /<b>.+<\/b>[\s\S]*Welcome[\s\S]*(Open|Closed)/);
   assert.ok(sent.some((x) => x.method === 'setChatMenuButton'));
   assert.ok(sent.some((x) => x.method === 'sendAudio' && String(x.payload.chat_id) === '5151'), 'audio envoyé après le choix');
